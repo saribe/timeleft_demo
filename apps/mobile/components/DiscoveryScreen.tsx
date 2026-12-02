@@ -1,11 +1,14 @@
 import { FlashList } from '@shopify/flash-list';
-import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus } from '@timeleft/events-core';
-import { useCallback, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus, type Selection } from '@timeleft/events-core';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
 
 import { useCatalog, useCatalogState, useEventQuery } from '@/catalog/CatalogProvider';
+import { deviceCityPreference } from '@/catalog/city-preference-device';
+import type { CityPreferenceStore } from '@/catalog/city-preference';
 
 import { CatalogError } from './CatalogError';
+import { EventFilters, resetSelection } from './EventFilters';
 import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
 import { LastUpdated } from './LastUpdated';
@@ -55,22 +58,70 @@ function toggled(statuses: readonly EventStatus[], status: EventStatus): readonl
 
 export function DiscoveryScreen({
   initialStatuses = DEFAULT_EVENT_STATUSES,
+  cityPreference = deviceCityPreference,
 }: {
   initialStatuses?: readonly EventStatus[];
+  cityPreference?: CityPreferenceStore;
 }) {
   const catalog = useCatalog();
   const state = useCatalogState();
-  const [statuses, setStatuses] = useState(initialStatuses);
-  const selection = useMemo(() => ({ statuses }), [statuses]);
+  const [selection, setSelection] = useState<Selection>({ statuses: initialStatuses, dateWindow: 'any', sort: 'soonest' });
   const answer = useEventQuery(selection);
-  const toggleStatus = useCallback((status: EventStatus) => setStatuses((current) => toggled(current, status)), []);
+  const [cityLoaded, setCityLoaded] = useState(false);
+  const savedCity = useRef<string | undefined>(undefined);
+  const selectedStatuses = selection.statuses ?? DEFAULT_EVENT_STATUSES;
+  const toggleStatus = useCallback(
+    (status: EventStatus) => setSelection((current) => ({ ...current, statuses: toggled(current.statuses ?? DEFAULT_EVENT_STATUSES, status) })),
+    [],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void cityPreference.getCity().then((city) => {
+      if (active) {
+        savedCity.current = city;
+        setCityLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [cityPreference]);
+
+  useEffect(() => {
+    const city = savedCity.current;
+    if (!cityLoaded || !city || !answer || selection.city) return;
+    if (answer.facets.cities.some(({ value }) => value === city)) {
+      setSelection((current) => ({ ...current, city }));
+    }
+  }, [answer, cityLoaded, selection.city]);
+
+  const changeSelection = useCallback(
+    (next: Selection) => {
+      setSelection(next);
+      if (next.city !== selection.city) void cityPreference.setCity(next.city);
+    },
+    [cityPreference, selection.city],
+  );
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
   if (!answer || state.status !== 'ready') return <EventListSkeleton />;
   return (
     <View className="flex-1 bg-canvas">
-      <StatusSummary summary={answer.summary} selected={statuses} onToggle={toggleStatus} />
+      <StatusSummary summary={answer.summary} selected={selectedStatuses} onToggle={toggleStatus} />
+      <EventFilters selection={selection} facets={answer.facets} onChange={changeSelection} />
+      {answer.indexes.length === 0 ? (
+        <View className="flex-1 items-center justify-center gap-sm px-screen-x">
+          <Text accessibilityRole="header" className="type-title-section text-content">
+            No Events match these filters
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => changeSelection(resetSelection())}>
+            <Text className="type-link text-content">Reset filters</Text>
+          </Pressable>
+        </View>
+      ) : (
       <EventList indexes={answer.indexes} state={state} />
+      )}
     </View>
   );
 }

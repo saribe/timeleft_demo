@@ -4,7 +4,7 @@ export { createEventCatalog, type CatalogState, type EventCatalog } from './even
 export { createManualLifecycle } from './sync-scheduler.ts';
 export type { EventView } from './event-view.ts';
 export { inlineIngestion } from './ingestion/inline.ts';
-export type { QueryResult, Selection, StatusSummary } from './query.ts';
+export type { DateWindow, EventSort, FacetOption, QueryFacets, QueryResult, Selection, StatusSummary } from './query.ts';
 export type {
   CachedResponse,
   CacheStore,

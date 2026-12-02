@@ -6,6 +6,7 @@ import {
   type EventCatalog,
   type EventStatus,
   type EventView,
+  type QueryFacets,
   type StatusSummary,
 } from '@timeleft/events-core';
 
@@ -19,6 +20,14 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
     past: count('past'),
     cancelled: count('cancelled'),
   };
+  const options = (values: readonly string[]) =>
+    [...new Set(values)].sort().map((value) => ({ value, count: values.filter((each) => each === value).length }));
+  const facets: QueryFacets = {
+    countries: options(events.map((event) => event.country)),
+    cities: options(events.map((event) => event.city)),
+    zones: options(events.map((event) => event.zone)),
+    types: options(events.map((event) => event.type)),
+  };
   return {
     start() {},
     stop() {},
@@ -27,7 +36,7 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
     subscribe: () => () => {},
     async query({ statuses = DEFAULT_EVENT_STATUSES } = {}) {
       const indexes = [...events.keys()].filter((index) => statuses.includes(events[index]!.status));
-      return { indexes: Int32Array.from(indexes), summary };
+      return { indexes: Int32Array.from(indexes), summary, facets };
     },
     event(index) {
       const event = events[index];

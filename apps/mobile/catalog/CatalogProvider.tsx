@@ -1,4 +1,4 @@
-import type { CatalogState, EventCatalog, EventView, Selection, StatusSummary } from '@timeleft/events-core';
+import type { CatalogState, EventCatalog, EventView, QueryFacets, Selection, StatusSummary } from '@timeleft/events-core';
 import { createContext, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CatalogContext = createContext<EventCatalog | null>(null);
@@ -41,7 +41,7 @@ function useStatusVersion(): number | undefined {
   return useSyncExternalStore(catalog.subscribe, version, version);
 }
 
-export type EventQueryAnswer = { readonly indexes: readonly number[]; readonly summary: StatusSummary };
+export type EventQueryAnswer = { readonly indexes: readonly number[]; readonly summary: StatusSummary; readonly facets: QueryFacets };
 
 /**
  * The Events of a Selection and its Status Summary, or `undefined` until the
@@ -59,8 +59,8 @@ export function useEventQuery(selection: Selection): EventQueryAnswer | undefine
   useEffect(() => {
     if (version === undefined) return;
     let current = true;
-    void catalog.query(selection).then(({ indexes, summary }) => {
-      if (current) setAnswer({ version, indexes: Array.from(indexes), summary });
+    void catalog.query(selection).then(({ indexes, summary, facets }) => {
+      if (current) setAnswer({ version, indexes: Array.from(indexes), summary, facets });
     });
     return () => {
       current = false;
