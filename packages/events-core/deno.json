@@ -1,0 +1,8 @@
+{
+  "exclude": [
+    "test/browser/",
+    "test/cache-store.test.ts",
+    "test/ingestion-strategy.test.ts",
+    "test/worklet-compilation.test.ts"
+  ]
+}
