@@ -8,7 +8,12 @@
 
 Spec: `.scratch/event-discovery/spec.md`
 
-- [ ] Repository tests cover each filter, the combinations, each sort with its tie-break on Start Time, the facet option counts and a reset, all with a fake clock.
-- [ ] The chosen City persists across app restarts.
-- [ ] The Status Summary reflects the current Selection.
-- [ ] Stories with baselines exist for the filter sheet, the chips, the active-count badge and the empty result with reset.
+- [x] Repository tests cover each filter, the combinations, each sort with its tie-break on Start Time, the facet option counts and a reset, all with a fake clock.
+- [x] The chosen City persists across app restarts.
+- [x] The Status Summary reflects the current Selection.
+- [x] Stories with baselines exist for the filter sheet, the chips, the active-count badge and the empty result with reset.
+
+## Comments
+
+- 2026-12-02T18:20:00Z — Implementation complete; acceptance checks pending final visual baseline run. Status unchanged: `ready-for-agent`.
+- 2026-12-02T18:27:00Z — Acceptance items completed and visual baselines refreshed. Status unchanged: `ready-for-agent`.

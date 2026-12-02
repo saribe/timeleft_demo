@@ -39,6 +39,9 @@ export const NoSearchResults: Story = { args: { catalog: readyCatalog(browseEven
 export const PastAndCancelledChosen: Story = {
   args: { catalog: readyCatalog(browseEvents), statuses: ['past', 'cancelled'] },
 };
+export const EmptyResultWithReset: Story = {
+  args: { catalog: readyCatalog(browseEvents), statuses: [] },
+};
 export const Refreshing: Story = { args: { catalog: readyCatalog(browseEvents, { revalidating: true }) } };
 export const UpdatedHoursAgo: Story = {
   args: { catalog: readyCatalog(browseEvents, { lastUpdatedAt: Date.now() - 3 * 60 * 60_000 }) },
