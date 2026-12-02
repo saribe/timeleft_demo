@@ -20,6 +20,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: pnpm install --frozen-lockfile
+      - run: pnpm bench
       - run: pnpm test:deno
       - run: pnpm --filter @timeleft/events-core exec playwright install --with-deps chromium
       - run: pnpm test:browser

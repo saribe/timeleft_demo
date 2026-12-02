@@ -143,6 +143,20 @@ describe('Event Catalog repository: browsing from the network', () => {
       full: false,
     });
   });
+
+  test('Spots Left filtering lists only Events with a positive known value', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'evt_open', booked: 2, capacity: 10 },
+        { id: 'evt_full', booked: 10, capacity: 10 },
+        { id: 'evt_unknown', booked: null, capacity: 10 },
+      ),
+    );
+
+    const { indexes } = await catalog.query({ spotsLeftOnly: true });
+
+    assert.deepEqual(Array.from(indexes, (index) => catalog.event(index).id), ['evt_open']);
+  });
 });
 
 describe('Event Catalog repository: name search', () => {
@@ -280,6 +294,20 @@ describe('Event Catalog repository: filtering and sorting Events', () => {
     assert.deepEqual(await ids('this-week'), ['today', 'this-week']);
     assert.deepEqual(await ids('this-month'), ['today', 'this-week', 'this-month']);
     assert.deepEqual(await ids('any'), ['today', 'this-week', 'this-month', 'next-month']);
+  });
+
+  test('This week includes Sunday and ends at the following Monday', async () => {
+    const { catalog } = await readyCatalogAt(
+      payload(
+        { id: 'sunday', date: '2027-03-07T20:00:00.000Z' },
+        { id: 'next-monday', date: '2027-03-08T00:00:00.000Z' },
+      ),
+      Date.UTC(2027, 2, 7, 8), // Sunday
+    );
+
+    const { indexes } = await catalog.query({ dateWindow: 'this-week' });
+
+    assert.deepEqual(Array.from(indexes, (index) => catalog.event(index).id), ['sunday']);
   });
 });
 
