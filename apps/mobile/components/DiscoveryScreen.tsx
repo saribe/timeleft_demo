@@ -12,6 +12,7 @@ import { CatalogError } from './CatalogError';
 import { EventFilters, resetSelection } from './EventFilters';
 import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
+import { FindCityScreen } from './FindCityScreen';
 import { LastUpdated } from './LastUpdated';
 import { StatusSummary } from './StatusSummary';
 import { groupEventIndexes } from './time-sections';
@@ -94,6 +95,7 @@ export function DiscoveryScreen({
   const querySelection = useMemo(() => ({ ...selection, search: deferredSearch }), [deferredSearch, selection]);
   const answer = useEventQuery(querySelection);
   const [cityLoaded, setCityLoaded] = useState(false);
+  const [restoredCity, setRestoredCity] = useState<{ city: string; country: string }>();
   const savedCity = useRef<{ city: string; country: string } | undefined>(undefined);
   const selectedStatuses = selection.statuses ?? DEFAULT_EVENT_STATUSES;
   const catalogVersion = state.status === 'ready' ? state.catalogVersion : undefined;
@@ -108,6 +110,7 @@ export function DiscoveryScreen({
     void restoreCityPreference(cityPreference, catalog).then((city) => {
       if (active) {
         savedCity.current = city;
+        setRestoredCity(city);
         setCityLoaded(true);
       }
     });
@@ -145,9 +148,18 @@ export function DiscoveryScreen({
     },
     [cityPreference, selection.city, selection.country],
   );
+  const confirmCity = useCallback((city: { city: string; country: string }) => {
+    savedCity.current = city;
+    setRestoredCity(city);
+    setSearch('');
+    setSelection({ statuses: initialStatuses, country: city.country, city: city.city, dateWindow: 'any', sort: 'soonest' });
+  }, [initialStatuses]);
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
   if (!answer || state.status !== 'ready') return <EventListSkeleton />;
+  if (cityLoaded && !restoredCity && !selection.city) {
+    return <FindCityScreen cityPreference={cityPreference} onConfirm={confirmCity} />;
+  }
   return (
     <View className="flex-1 bg-canvas">
       <View className="flex-row items-center gap-sm px-screen-x py-sm">
