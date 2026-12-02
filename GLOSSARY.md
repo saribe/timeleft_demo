@@ -7,7 +7,7 @@ TimeLeft is a social dining app that connects people over meals. This context co
 ### Events and places
 
 **Event**:
-A single scheduled TimeLeft gathering of one **Event Type**, held at one **Zone** at one start time.
+A single scheduled TimeLeft gathering of one **Event Type**, held at one **Zone** at one **Start Time**.
 _Avoid_: Meetup, session, activity
 
 **Event Type**:
@@ -47,14 +47,47 @@ _Avoid_: Free seats, remaining
 An **Event** with no **Spots Left**.
 _Avoid_: Sold out
 
+### Time and status
+
+**Start Time**:
+The moment an **Event** begins.
+_Avoid_: Date (when you mean the instant), time
+
+**Event Duration**:
+The assumed length of an **Event**, fixed per **Event Type**, because the catalog publishes no end time.
+_Avoid_: Length, end time
+
+**Event Status**:
+Where an **Event** stands right now: **Upcoming**, **Live**, **Past** or **Cancelled**.
+_Avoid_: State, phase
+
+**Upcoming**:
+An **Event** whose **Start Time** is still ahead.
+
+**Live**:
+An **Event** that has started and whose **Event Duration** has not yet elapsed.
+_Avoid_: Ongoing, in progress, happening now
+
+**Past**:
+An **Event** whose **Event Duration** has elapsed.
+_Avoid_: Finished, ended, expired
+
+**Cancelled**:
+An **Event** TimeLeft has called off. It overrides every other **Event Status**.
+_Avoid_: Canceled, deleted
+
 ### Catalog
 
 **Event Catalog**:
 The complete set of **Events** TimeLeft publishes at one point in time, across every **City**.
 _Avoid_: Feed, dump, events list
 
+**Data Quality Issue**:
+A defect in a published **Event** record that was either repaired or caused the record to be dropped.
+_Avoid_: Bad data, corruption, validation error
+
 **Status Summary**:
-The counts of **Events** per status shown at the top of the discovery screen, alongside the total.
+The total number of **Events** and the count per **Event Status**, shown at the top of the discovery screen.
 _Avoid_: Stats, dashboard, KPIs
 
 **Shared Event Link**:
