@@ -44,6 +44,8 @@ export type EventCatalog = {
   query(selection?: Selection): Promise<QueryResult>;
   /** The Event at an index from the latest query, valid until the state changes. */
   event(index: number): EventView;
+  /** The currently published Event with this id, including ones excluded from the active Selection. */
+  lookup(id: string): EventView | undefined;
 };
 
 /** Platform timers overflow past a signed 32-bit delay. */
@@ -282,6 +284,14 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     event(index) {
       if (!shown) throw new RangeError('The Event Catalog is not ready');
       return eventView(shown.dataset, index, ports.clock.now());
+    },
+    lookup(id) {
+      if (!shown) return undefined;
+      const { dataset } = shown;
+      for (let index = 0; index < dataset.count; index++) {
+        if (dataset.strings[dataset.id[index] ?? -1] === id) return eventView(dataset, index, ports.clock.now());
+      }
+      return undefined;
     },
   };
 }

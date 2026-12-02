@@ -1,5 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
 import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus, type Selection } from '@timeleft/events-core';
+import { useRouter } from 'expo-router';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
@@ -14,19 +15,21 @@ import { EventRow } from './EventRow';
 import { LastUpdated } from './LastUpdated';
 import { StatusSummary } from './StatusSummary';
 
-function renderRow({ item }: { item: number }) {
-  return (
-    <View className="px-screen-x pb-xs">
-      <EventRow index={item} />
-    </View>
-  );
-}
-
 type ReadyState = Extract<CatalogState, { status: 'ready' }>;
 
 function EventList({ indexes, state }: { indexes: readonly number[]; state: ReadyState }) {
   const catalog = useCatalog();
+  const router = useRouter();
   const keyOf = useCallback((index: number) => catalog.event(index).id, [catalog]);
+  const openDetails = useCallback((id: string) => router.push({ pathname: '/events/[id]', params: { id } }), [router]);
+  const renderRow = useCallback(
+    ({ item }: { item: number }) => (
+      <View className="px-screen-x pb-xs">
+        <EventRow index={item} onPress={openDetails} />
+      </View>
+    ),
+    [openDetails],
+  );
 
   // Only a pull shows the spinner; background revalidations stay quiet.
   const [pulled, setPulled] = useState(false);
