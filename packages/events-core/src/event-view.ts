@@ -13,7 +13,7 @@ export type EventView = {
   readonly capacity: number;
   /** `null` when the catalog doesn't say how many seats are taken. */
   readonly booked: number | null;
-  /** `null` when Booked is unknown. */
+  /** `null` when Booked is unknown, unless Capacity is 0. */
   readonly spotsLeft: number | null;
   readonly full: boolean;
   /** As of the moment the view was read. */
@@ -31,7 +31,7 @@ export function eventView(dataset: ShapedDataset, index: number, now: number): E
   const capacity = dataset.capacity[index] ?? 0;
   const bookedValue = dataset.booked[index] ?? BOOKED_UNKNOWN;
   const booked = bookedValue === BOOKED_UNKNOWN ? null : bookedValue;
-  const spotsLeft = booked === null ? null : Math.max(0, capacity - booked);
+  const spotsLeft = capacity === 0 ? 0 : booked === null ? null : Math.max(0, capacity - booked);
   return {
     id: name(dataset, dataset.id, index),
     type: name(dataset, dataset.typeName, index),

@@ -1,6 +1,8 @@
 import {
+  DATA_QUALITY_ISSUE_KINDS,
   DEFAULT_EVENT_STATUSES,
   type CatalogState,
+  type DataQualityIssueCounts,
   type EventCatalog,
   type EventStatus,
   type EventView,
@@ -35,6 +37,13 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
   };
 }
 
+const NO_DATA_QUALITY_ISSUES = Object.fromEntries(
+  DATA_QUALITY_ISSUE_KINDS.map((kind) => [kind, 0]),
+) as DataQualityIssueCounts;
+
 export function readyCatalog(events: readonly EventView[]): EventCatalog {
-  return fakeCatalog({ status: 'ready', eventCount: events.length, catalogVersion: 1 }, events);
+  return fakeCatalog(
+    { status: 'ready', eventCount: events.length, catalogVersion: 1, dataQualityIssues: NO_DATA_QUALITY_ISSUES },
+    events,
+  );
 }

@@ -142,7 +142,7 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
 
     const { summary } = await catalog.query();
 
-    assert.deepEqual(summary, { total: 1190, upcoming: 625, live: 1, past: 560, cancelled: 4 });
+    assert.deepEqual(summary, { total: 1192, upcoming: 626, live: 1, past: 561, cancelled: 4 });
   });
 
   test('by default lists only Upcoming and Live Events', async () => {
@@ -150,7 +150,7 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
 
     const { indexes } = await catalog.query();
 
-    assert.equal(indexes.length, 626);
+    assert.equal(indexes.length, 627);
     assert.deepEqual(statusesIn(catalog, indexes), ['live', 'upcoming']);
   });
 
@@ -160,7 +160,7 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
 
     const pastAndCancelled = await catalog.query({ statuses: ['past', 'cancelled'] });
 
-    assert.equal(pastAndCancelled.indexes.length, 564);
+    assert.equal(pastAndCancelled.indexes.length, 565);
     assert.deepEqual(statusesIn(catalog, pastAndCancelled.indexes), ['cancelled', 'past']);
     assert.deepEqual(pastAndCancelled.summary, unfiltered.summary);
   });
@@ -171,7 +171,7 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
     const { indexes, summary } = await catalog.query({ statuses: [] });
 
     assert.equal(indexes.length, 0);
-    assert.equal(summary.total, 1190);
+    assert.equal(summary.total, 1192);
   });
 
   test('listed Events stay soonest Start Time first', async () => {
@@ -180,7 +180,7 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
     const { indexes } = await catalog.query({ statuses: ['upcoming', 'live', 'past', 'cancelled'] });
 
     const startTimes = Array.from(indexes, (index) => catalog.event(index).startTime);
-    assert.equal(startTimes.length, 1190);
+    assert.equal(startTimes.length, 1192);
     assert.deepEqual(
       startTimes,
       [...startTimes].sort((a, b) => a - b),

@@ -1,3 +1,5 @@
+import type { DataQualityIssue } from './data-quality.ts';
+
 /** Marks an unknown Booked count in the `booked` column. */
 export const BOOKED_UNKNOWN = -1;
 
@@ -24,4 +26,6 @@ export type ShapedDataset = {
   readonly countryName: Int32Array;
   /** 1 when the server says the Event is cancelled. */
   readonly cancelled: Uint8Array;
+  /** Every repair and drop, in catalog order. */
+  readonly dataQualityIssues: readonly DataQualityIssue[];
 };

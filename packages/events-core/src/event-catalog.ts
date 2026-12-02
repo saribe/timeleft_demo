@@ -1,5 +1,7 @@
+import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
 import { nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
+import { consoleTelemetry } from './telemetry.ts';
 import type { EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
@@ -12,6 +14,8 @@ export type CatalogState =
       readonly eventCount: number;
       /** Changes only when a new Event Catalog loads; query indexes stay valid while it holds. */
       readonly catalogVersion: number;
+      /** How many records the latest ingestion repaired or dropped, per kind. */
+      readonly dataQualityIssues: DataQualityIssueCounts;
     }
   | { readonly status: 'error'; readonly message: string };
 
@@ -38,6 +42,7 @@ const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY };
 
 export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalogConfig): EventCatalog {
+  const telemetry = ports.telemetry ?? consoleTelemetry();
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
   let dataset: ShapedDataset | undefined;
@@ -81,7 +86,13 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       const next = await ports.ingestion.run(response.body);
       if (current !== generation) return;
       dataset = next;
-      setState({ status: 'ready', eventCount: next.count, catalogVersion: ++catalogVersion });
+      reportIssues(telemetry, next.dataQualityIssues);
+      setState({
+        status: 'ready',
+        eventCount: next.count,
+        catalogVersion: ++catalogVersion,
+        dataQualityIssues: countIssues(next.dataQualityIssues),
+      });
       trackStatuses();
     } catch (error) {
       if (current !== generation) return;
