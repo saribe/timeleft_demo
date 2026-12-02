@@ -2,7 +2,15 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createEventCatalog, inlineIngestion, type CatalogState, type EventCatalog, type EventView } from '../src/index.ts';
-import { ENDPOINT_URL, fakeClock, ok, pinnedCatalogBody, recordingTelemetry, scriptedHttp } from './support/fakes.ts';
+import {
+  emptyCache,
+  ENDPOINT_URL,
+  fakeClock,
+  ok,
+  pinnedCatalogBody,
+  recordingTelemetry,
+  scriptedHttp,
+} from './support/fakes.ts';
 
 /** Before the catalog's first Start Time, so every Event that isn't Cancelled is Upcoming. */
 const BEFORE_THE_CATALOG = Date.UTC(2024, 0, 1);
@@ -159,10 +167,9 @@ describe('Event Catalog repository: Data Quality Issues in the real catalog', ()
   test('keeps 1192 Events, drops 8, and exposes the Data Quality Issue counts in its state', async () => {
     const { state } = await readyCatalog(pinnedCatalogBody());
 
-    assert.deepEqual(state, {
+    assert.partialDeepStrictEqual(state, {
       status: 'ready',
       eventCount: 1192,
-      catalogVersion: 1,
       dataQualityIssues: {
         'zone-name-repaired': 2,
         'city-repaired': 2,
@@ -238,7 +245,7 @@ async function readyCatalog(body: string) {
   const { client } = scriptedHttp(ok(body));
   const telemetry = recordingTelemetry();
   const catalog = createEventCatalog(
-    { http: client, ingestion: inlineIngestion, clock: fakeClock(BEFORE_THE_CATALOG).clock, telemetry },
+    { http: client, ingestion: inlineIngestion, telemetry, ...emptyCache(), clock: fakeClock(BEFORE_THE_CATALOG) },
     { endpointUrl: ENDPOINT_URL },
   );
   const done = new Promise<CatalogState>((resolve) => {

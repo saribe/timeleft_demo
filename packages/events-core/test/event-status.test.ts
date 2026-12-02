@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createEventCatalog, EVENT_STATUSES, inlineIngestion, type CatalogState, type EventCatalog } from '../src/index.ts';
+import { createEventCatalog, createMemoryCacheStore, EVENT_STATUSES, inlineIngestion, type CatalogState, type EventCatalog } from '../src/index.ts';
 import { ENDPOINT_URL, fakeClock, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
 
 const HOUR = 3_600_000;
@@ -76,7 +76,7 @@ describe('Event Catalog repository: Event Status as time passes', () => {
     );
     const heard: Promise<number[]>[] = [];
     catalog.subscribe(() => {
-      const minutes = (time.clock.now() - START) / 60_000;
+      const minutes = (time.now() - START) / 60_000;
       heard.push(catalog.query().then(({ summary }) => [minutes, summary.upcoming, summary.live, summary.past]));
     });
 
@@ -95,16 +95,16 @@ describe('Event Catalog repository: Event Status as time passes', () => {
     assert.equal(catalog.getState().status, 'ready');
   });
 
-  test('a status change keeps the catalog version, so earlier query indexes stay valid', async () => {
+  test('a status change bumps the status version but keeps the catalog version, so query indexes stay valid', async () => {
     const { catalog, time } = await readyCatalog(payload({ id: 'evt_dinner', date: iso(START) }), START - 1);
     const before = catalog.getState();
 
     time.advanceTo(START);
 
     const after = catalog.getState();
-    assert.notEqual(after, before);
     assert.ok(before.status === 'ready' && after.status === 'ready');
     assert.equal(after.catalogVersion, before.catalogVersion);
+    assert.notEqual(after.statusVersion, before.statusVersion);
   });
 
   test('a stopped repository stops tracking Event Status', async () => {
@@ -189,7 +189,7 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
 
   test('a catalog that is not ready answers with no Events and an empty Status Summary', async () => {
     const catalog = createEventCatalog(
-      { http: scriptedHttp().client, ingestion: inlineIngestion, clock: fakeClock(FIXTURE_NOW).clock },
+      { http: scriptedHttp().client, ingestion: inlineIngestion, cacheStore: createMemoryCacheStore(), clock: fakeClock(FIXTURE_NOW) },
       { endpointUrl: ENDPOINT_URL },
     );
 
@@ -208,7 +208,7 @@ async function readyCatalog(body: string, now: number) {
   const time = fakeClock(now);
   const { client, requests } = scriptedHttp(ok(body));
   const catalog = createEventCatalog(
-    { http: client, ingestion: inlineIngestion, clock: time.clock },
+    { http: client, ingestion: inlineIngestion, cacheStore: createMemoryCacheStore(), clock: time },
     { endpointUrl: ENDPOINT_URL },
   );
   const done = settled(catalog);

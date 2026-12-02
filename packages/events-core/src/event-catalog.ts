@@ -1,8 +1,9 @@
 import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
 import { nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
+import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
+import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { consoleTelemetry } from './telemetry.ts';
-import type { EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
@@ -12,17 +13,24 @@ export type CatalogState =
   | {
       readonly status: 'ready';
       readonly eventCount: number;
-      /** Changes only when a new Event Catalog loads; query indexes stay valid while it holds. */
-      readonly catalogVersion: number;
       /** How many records the latest ingestion repaired or dropped, per kind. */
       readonly dataQualityIssues: DataQualityIssueCounts;
+      /** Changes only when a different Event Catalog is shown, so a 304 leaves query results valid. */
+      readonly catalogVersion: number;
+      /** Changes each time an Event changes status as time passes; re-query and re-read Event views when it does. */
+      readonly statusVersion: number;
+      /** When the shown Event Catalog was last fetched or confirmed unchanged by the server. */
+      readonly lastUpdatedAt: number;
+      readonly revalidating: boolean;
+      /** The latest revalidation got no response, so the shown Event Catalog may be out of date. */
+      readonly offline: boolean;
     }
   | { readonly status: 'error'; readonly message: string };
 
 export type EventCatalog = {
   start(): void;
   stop(): void;
-  /** Re-fetches the Event Catalog; does nothing while a fetch is in flight. */
+  /** Revalidates now, conditionally, ignoring the freshness deadline; does nothing while a sync is in flight. */
   refresh(): void;
   getState(): CatalogState;
   /**
@@ -41,70 +49,174 @@ const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY };
 
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalogConfig): EventCatalog {
+  const fallbackTtlMs = config.fallbackTtlMs ?? 10 * 60_000;
   const telemetry = ports.telemetry ?? consoleTelemetry();
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
-  let dataset: ShapedDataset | undefined;
-  let catalogVersion = 0;
+  /** The shown Event Catalog and the response it came from; both set, or neither. */
+  let shown: { dataset: ShapedDataset; response: CachedResponse; version: number } | undefined;
+  let versions = 0;
 
   function setState(next: CatalogState) {
     state = next;
     for (const listener of [...listeners]) listener();
   }
 
+  let statusVersion = 0;
   let cancelStatusTimer = () => {};
 
   /** Re-announces the ready state whenever an Event changes status, so listeners re-query. */
   function trackStatuses() {
     cancelStatusTimer();
-    if (!dataset) return;
-    const changeAt = nextStatusChange(dataset, ports.clock.now());
+    if (!shown) return;
+    const changeAt = nextStatusChange(shown.dataset, ports.clock.now());
     if (changeAt === undefined) return;
     cancelStatusTimer = ports.clock.setTimeout(
       () => {
-        if (ports.clock.now() >= changeAt && state.status === 'ready') setState({ ...state });
+        if (ports.clock.now() >= changeAt && state.status === 'ready') {
+          setState({ ...state, statusVersion: ++statusVersion });
+        }
         trackStatuses();
       },
       Math.min(changeAt - ports.clock.now(), MAX_TIMER_DELAY_MS),
     );
   }
 
+  /** Makes `dataset` the shown Event Catalog; a newly ingested one gets a new version and reports its issues. */
+  function display(dataset: ShapedDataset, response: CachedResponse) {
+    if (shown && dataset === shown.dataset) {
+      shown = { ...shown, response };
+      return;
+    }
+    shown = { dataset, response, version: ++versions };
+    reportIssues(telemetry, dataset.dataQualityIssues);
+    trackStatuses();
+  }
+
+  function readyState(revalidating: boolean, offline: boolean): CatalogState {
+    if (!shown) throw new Error('No Event Catalog to show');
+    const { dataset, response, version } = shown;
+    return {
+      status: 'ready',
+      eventCount: dataset.count,
+      dataQualityIssues: countIssues(dataset.dataQualityIssues),
+      catalogVersion: version,
+      statusVersion,
+      lastUpdatedAt: response.storedAt,
+      revalidating,
+      offline,
+    };
+  }
+
   let generation = 0;
   let inFlight = false;
 
-  async function load() {
+  /** Runs one sync at a time; triggers while one is in flight are dropped. */
+  async function exclusive(sync: (current: number) => Promise<void>) {
     if (inFlight) return;
     inFlight = true;
     const current = generation;
-    setState({ status: 'loading' });
     try {
-      const response = await ports.http.request({ url: config.endpointUrl, headers: {} });
-      if (response.status < 200 || response.status >= 300) {
-        throw new Error(`The Event Catalog endpoint answered ${response.status}`);
-      }
-      const next = await ports.ingestion.run(response.body);
-      if (current !== generation) return;
-      dataset = next;
-      reportIssues(telemetry, next.dataQualityIssues);
-      setState({
-        status: 'ready',
-        eventCount: next.count,
-        catalogVersion: ++catalogVersion,
-        dataQualityIssues: countIssues(next.dataQualityIssues),
-      });
-      trackStatuses();
-    } catch (error) {
-      if (current !== generation) return;
-      setState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
+      await sync(current);
     } finally {
       if (current === generation) inFlight = false;
     }
   }
 
+  /** Ends the sync before announcing its outcome, so a listener can trigger the next one. */
+  function settle(current: number, next: CatalogState) {
+    if (current !== generation) return;
+    inFlight = false;
+    setState(next);
+  }
+
+  async function persist(response: CachedResponse) {
+    try {
+      await ports.cacheStore.put(config.endpointUrl, response);
+    } catch {
+      // The cache only speeds up the next launch; the Events on screen are unaffected.
+    }
+  }
+
+  async function readCache() {
+    try {
+      const response = await ports.cacheStore.get(config.endpointUrl);
+      return response && { dataset: await ports.ingestion.run(response.body), response };
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function show(current: number, dataset: ShapedDataset, response: CachedResponse) {
+    await persist(response);
+    if (current !== generation) return;
+    display(dataset, response);
+    settle(current, readyState(false, false));
+  }
+
+  function fail(current: number, error: unknown, offline: boolean) {
+    settle(current, shown ? readyState(false, offline) : { status: 'error', message: describe(error) });
+  }
+
+  async function revalidate(current: number) {
+    const previous = shown?.response;
+    let response;
+    try {
+      response = await ports.http.request({
+        url: config.endpointUrl,
+        headers: previous ? validatorsOf(previous.headers) : {},
+      });
+    } catch (error) {
+      fail(current, error, true);
+      return;
+    }
+    if (current !== generation) return;
+    const receivedAt = ports.clock.now();
+    try {
+      if (response.status === 304 && shown && previous) {
+        const headers = { ...previous.headers, ...cachingHeaders(response.headers) };
+        await show(current, shown.dataset, { body: previous.body, headers, storedAt: receivedAt });
+        return;
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new Error(`The Event Catalog endpoint answered ${response.status}`);
+      }
+      const dataset = await ports.ingestion.run(response.body);
+      if (current !== generation) return;
+      await show(current, dataset, { body: response.body, headers: cachingHeaders(response.headers), storedAt: receivedAt });
+    } catch (error) {
+      fail(current, error, false);
+    }
+  }
+
+  async function startFromCache(current: number) {
+    setState({ status: 'loading' });
+    const cached = await readCache();
+    if (current !== generation) return;
+    if (cached) {
+      display(cached.dataset, cached.response);
+      if (ports.clock.now() < freshUntil(cached.response, fallbackTtlMs)) {
+        settle(current, readyState(false, false));
+        return;
+      }
+      setState(readyState(true, false));
+    }
+    await revalidate(current);
+  }
+
+  async function revalidateNow(current: number) {
+    setState(state.status === 'ready' ? readyState(true, state.offline) : { status: 'loading' });
+    await revalidate(current);
+  }
+
   return {
     start() {
-      void load();
+      void exclusive(startFromCache);
     },
     stop() {
       generation++;
@@ -112,7 +224,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       cancelStatusTimer();
     },
     refresh() {
-      void load();
+      void exclusive(revalidateNow);
     },
     getState: () => state,
     subscribe(listener) {
@@ -120,11 +232,11 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       return () => listeners.delete(listener);
     },
     async query(selection = {}) {
-      return dataset ? runQuery(dataset, selection, ports.clock.now()) : NO_EVENTS;
+      return shown ? runQuery(shown.dataset, selection, ports.clock.now()) : NO_EVENTS;
     },
     event(index) {
-      if (!dataset) throw new RangeError('The Event Catalog is not ready');
-      return eventView(dataset, index, ports.clock.now());
+      if (!shown) throw new RangeError('The Event Catalog is not ready');
+      return eventView(shown.dataset, index, ports.clock.now());
     },
   };
 }

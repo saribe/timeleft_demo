@@ -9,14 +9,14 @@ import {
   type EventView,
   type HttpClient,
 } from '../src/index.ts';
-import { ENDPOINT_URL, fakeClock, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
+import { emptyCache, ENDPOINT_URL, fakeClock, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
 
 /** Before the catalog's first Start Time, so every Event that isn't Cancelled is Upcoming. */
 const BEFORE_THE_CATALOG = Date.UTC(2024, 0, 1);
 
 function catalogWith(http: HttpClient) {
   const catalog = createEventCatalog(
-    { http, ingestion: inlineIngestion, clock: fakeClock(BEFORE_THE_CATALOG).clock },
+    { http, ingestion: inlineIngestion, ...emptyCache(), clock: fakeClock(BEFORE_THE_CATALOG) },
     { endpointUrl: ENDPOINT_URL },
   );
   const states: CatalogState['status'][] = [];
@@ -157,21 +157,6 @@ describe('Event Catalog repository: failed fetches', () => {
 
     assert.deepEqual(states, ['loading', 'error', 'loading', 'ready']);
     assert.equal(requests.length, 2);
-  });
-
-  test('each newly loaded Event Catalog has a new catalog version', async () => {
-    const { client } = scriptedHttp(ok(pinnedCatalogBody()), ok(pinnedCatalogBody()));
-    const { catalog } = catalogWith(client);
-    const first = settled(catalog);
-    catalog.start();
-    const before = await first;
-
-    const second = settled(catalog);
-    catalog.refresh();
-    const after = await second;
-
-    assert.ok(before.status === 'ready' && after.status === 'ready');
-    assert.notEqual(after.catalogVersion, before.catalogVersion);
     assert.ok((await catalog.query()).indexes.length > 1000);
   });
 

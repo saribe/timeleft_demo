@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type EventStatus } from '@timeleft/events-core';
+import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus } from '@timeleft/events-core';
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
@@ -8,6 +8,7 @@ import { useCatalog, useCatalogState, useEventQuery } from '@/catalog/CatalogPro
 import { CatalogError } from './CatalogError';
 import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
+import { LastUpdated } from './LastUpdated';
 import { StatusSummary } from './StatusSummary';
 
 function renderRow({ item }: { item: number }) {
@@ -18,10 +19,32 @@ function renderRow({ item }: { item: number }) {
   );
 }
 
-function EventList({ indexes }: { indexes: readonly number[] }) {
+type ReadyState = Extract<CatalogState, { status: 'ready' }>;
+
+function EventList({ indexes, state }: { indexes: readonly number[]; state: ReadyState }) {
   const catalog = useCatalog();
   const keyOf = useCallback((index: number) => catalog.event(index).id, [catalog]);
-  return <FlashList data={indexes} renderItem={renderRow} keyExtractor={keyOf} />;
+
+  // Only a pull shows the spinner; background revalidations stay quiet.
+  const [pulled, setPulled] = useState(false);
+  if (pulled && !state.revalidating) setPulled(false);
+  const onRefresh = useCallback(() => {
+    setPulled(true);
+    catalog.refresh();
+  }, [catalog]);
+
+  return (
+    <FlashList
+      data={indexes}
+      renderItem={renderRow}
+      keyExtractor={keyOf}
+      refreshing={pulled && state.revalidating}
+      onRefresh={onRefresh}
+      ListHeaderComponent={
+        <LastUpdated lastUpdatedAt={state.lastUpdatedAt} revalidating={state.revalidating} offline={state.offline} />
+      }
+    />
+  );
 }
 
 function toggled(statuses: readonly EventStatus[], status: EventStatus): readonly EventStatus[] {
@@ -43,11 +66,11 @@ export function DiscoveryScreen({
   const toggleStatus = useCallback((status: EventStatus) => setStatuses((current) => toggled(current, status)), []);
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
-  if (!answer) return <EventListSkeleton />;
+  if (!answer || state.status !== 'ready') return <EventListSkeleton />;
   return (
     <View className="flex-1 bg-canvas">
       <StatusSummary summary={answer.summary} selected={statuses} onToggle={toggleStatus} />
-      <EventList indexes={answer.indexes} />
+      <EventList indexes={answer.indexes} state={state} />
     </View>
   );
 }

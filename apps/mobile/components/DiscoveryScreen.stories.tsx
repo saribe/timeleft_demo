@@ -28,6 +28,13 @@ export const EventList: Story = { args: { catalog: readyCatalog(browseEvents) } 
 export const PastAndCancelledChosen: Story = {
   args: { catalog: readyCatalog(browseEvents), statuses: ['past', 'cancelled'] },
 };
+export const Refreshing: Story = { args: { catalog: readyCatalog(browseEvents, { revalidating: true }) } };
+export const UpdatedHoursAgo: Story = {
+  args: { catalog: readyCatalog(browseEvents, { lastUpdatedAt: Date.now() - 3 * 60 * 60_000 }) },
+};
+export const OfflineWithStaleCache: Story = {
+  args: { catalog: readyCatalog(browseEvents, { lastUpdatedAt: Date.now() - 3 * 60 * 60_000, offline: true }) },
+};
 export const Loading: Story = { args: { catalog: fakeCatalog({ status: 'loading' }) } };
 export const Error: Story = {
   args: { catalog: fakeCatalog({ status: 'error', message: 'Network request failed' }) },
