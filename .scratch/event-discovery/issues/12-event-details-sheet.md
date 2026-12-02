@@ -8,6 +8,12 @@
 
 Spec: `.scratch/event-discovery/spec.md`
 
-- [ ] The route renders from an Event id alone, using the repository's lookup.
+- [x] The route renders from an Event id alone, using the repository's lookup.
 - [ ] The list's scroll position and Selection survive opening and closing details, checked on a simulator and through component tests against a fake repository.
-- [ ] Stories with baselines exist for details in the Upcoming, Live, Past, Cancelled, Full and unknown-availability states.
+- [x] Stories with baselines exist for details in the Upcoming, Live, Past, Cancelled, Full and unknown-availability states.
+
+## Comments
+
+### 2026-12-02
+
+Implemented the Event details form-sheet route, repository lookup, disabled booking CTA, and committed Storybook visual baselines. `pnpm check` passed. Status remains `ready-for-agent`; simulator validation and a component-level navigation/scroll-retention test remain open.

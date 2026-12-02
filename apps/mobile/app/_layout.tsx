@@ -66,6 +66,10 @@ function RootLayoutNav() {
       <ThemeProvider value={navigationTheme}>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen
+            name="events/[id]"
+            options={{ headerShown: false, presentation: 'formSheet', sheetAllowedDetents: [0.75] }}
+          />
         </Stack>
       </ThemeProvider>
     </CatalogProvider>

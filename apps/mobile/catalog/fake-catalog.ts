@@ -74,6 +74,9 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
       if (!event) throw new RangeError(`No Event at index ${index}`);
       return event;
     },
+    lookup(id) {
+      return events.find((event) => event.id === id);
+    },
   };
 }
 

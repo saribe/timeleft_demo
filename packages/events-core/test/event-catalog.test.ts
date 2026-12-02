@@ -77,6 +77,7 @@ describe('Event Catalog repository: browsing from the network', () => {
       id: 'evt_113',
       type: 'dinner',
       startTime: Date.UTC(2027, 8, 26, 18, 0),
+      durationMs: 3 * 60 * 60_000,
       zone: 'Soho',
       city: 'London',
       country: 'United Kingdom',
@@ -86,6 +87,13 @@ describe('Event Catalog repository: browsing from the network', () => {
       full: false,
       status: 'upcoming',
     });
+  });
+
+  test('looks up one Event by id through the Event Catalog repository', async () => {
+    const { catalog } = await readyCatalog(pinnedCatalogBody());
+
+    assert.equal(catalog.lookup('evt_113')?.id, 'evt_113');
+    assert.equal(catalog.lookup('no-longer-published'), undefined);
   });
 
   test('an Event with no Spots Left is Full', async () => {
