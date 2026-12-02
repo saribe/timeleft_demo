@@ -8,6 +8,10 @@
 
 Spec: `.scratch/event-discovery/spec.md`
 
-- [ ] Repository tests drive the manual lifecycle signals and the fake clock. They cover deadline-triggered revalidation, resume after the deadline, reconnect, coalescing of simultaneous triggers, and no timer firing in the background.
-- [ ] No revalidation runs during a simulated interaction until idle.
-- [ ] In Expo Go, backgrounding the app past the deadline and resuming triggers exactly one conditional request.
+- [x] Repository tests drive the manual lifecycle signals and the fake clock. They cover deadline-triggered revalidation, resume after the deadline, reconnect, coalescing of simultaneous triggers, and no timer firing in the background.
+- [x] No revalidation runs during a simulated interaction until idle.
+- [x] In Expo Go, backgrounding the app past the deadline and resuming triggers exactly one conditional request.
+
+## Comments
+
+- 2026-12-02 (agent): Added the foreground-only scheduler, manual lifecycle and fake-clock repository coverage, plus AppState/NetInfo React Native adapters. Automatic syncs defer to idle, deadlines are cleared in the background and retried with a 30-second floor when stale on arrival; pull to refresh remains immediate.

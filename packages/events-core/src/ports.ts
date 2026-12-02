@@ -48,11 +48,30 @@ export type Clock = {
   setTimeout(callback: () => void, delayMs: number): () => void;
 };
 
+/** Schedules deferred work without assuming a particular JavaScript runtime. */
+export type IdleScheduler = {
+  /** Runs after the platform is idle; returns a cancellation function. */
+  runAtIdle(callback: () => void): () => void;
+  /** Schedules a deadline; returns a cancellation function. */
+  setTimeout(callback: () => void, delayMs: number): () => void;
+};
+
+export type LifecycleSignal = 'active' | 'background' | 'reconnect';
+
+/** Foreground and connectivity edges supplied by the host platform (ADR-0013). */
+export type Lifecycle = {
+  isActive(): boolean;
+  subscribe(listener: (signal: LifecycleSignal) => void): () => void;
+};
+
 export type EventCatalogPorts = {
   readonly http: HttpClient;
   readonly ingestion: IngestionStrategy;
   readonly cacheStore: CacheStore;
   readonly clock: Clock;
+  /** Enables foreground-only automatic synchronization when paired with `idleScheduler`. */
+  readonly lifecycle?: Lifecycle;
+  readonly idleScheduler?: IdleScheduler;
   /** Defaults to `consoleTelemetry()`. */
   readonly telemetry?: Telemetry;
 };
@@ -61,4 +80,6 @@ export type EventCatalogConfig = {
   readonly endpointUrl: string;
   /** How long a response without `max-age` stays fresh. Defaults to 10 minutes. */
   readonly fallbackTtlMs?: number;
+  /** Prevents stale-on-arrival responses from creating a revalidation loop. Defaults to 30 seconds. */
+  readonly minimumSyncDelayMs?: number;
 };
