@@ -6,6 +6,7 @@ import {
   createMemoryCacheStore,
   type CacheStore,
   type CatalogState,
+  type Clock,
   type EventCatalog,
   type HttpClient,
   type HttpHeaders,
@@ -52,7 +53,7 @@ function notModified(at: number, age = 0): HttpResponse {
   };
 }
 
-function launch(http: HttpClient, cacheStore: CacheStore, clock: { now(): number }) {
+function launch(http: HttpClient, cacheStore: CacheStore, clock: Clock) {
   const ingestion = countingIngestion();
   const telemetry = recordingTelemetry();
   const catalog = createEventCatalog(
@@ -138,7 +139,7 @@ describe('Event Catalog repository: warm start from the cache', () => {
     );
     assert.equal(http.requests.length, 0);
     assert.equal(state.lastUpdatedAt, FIRST_LAUNCH);
-    assert.ok((await catalog.query()).indexes.length > 1000);
+    assert.ok((await catalog.query()).summary.total > 1000);
   });
 
   test('past max-age, it shows the cached Event Catalog while revalidating with its ETag and Last-Modified', async () => {
@@ -305,7 +306,7 @@ describe('Event Catalog repository: offline', () => {
 
     assert.equal(state.offline, true);
     assert.equal(state.lastUpdatedAt, FIRST_LAUNCH);
-    assert.ok((await catalog.query()).indexes.length > 1000);
+    assert.ok((await catalog.query()).summary.total > 1000);
   });
 
   test('a later successful revalidation clears the offline mark', async () => {

@@ -1,14 +1,15 @@
 import { FlashList } from '@shopify/flash-list';
-import type { CatalogState } from '@timeleft/events-core';
-import { useCallback, useState } from 'react';
+import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus } from '@timeleft/events-core';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { useCatalog, useCatalogState, useEventIndexes } from '@/catalog/CatalogProvider';
+import { useCatalog, useCatalogState, useEventQuery } from '@/catalog/CatalogProvider';
 
 import { CatalogError } from './CatalogError';
 import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
 import { LastUpdated } from './LastUpdated';
+import { StatusSummary } from './StatusSummary';
 
 function renderRow({ item }: { item: number }) {
   return (
@@ -46,15 +47,30 @@ function EventList({ indexes, state }: { indexes: readonly number[]; state: Read
   );
 }
 
-export function DiscoveryScreen() {
+function toggled(statuses: readonly EventStatus[], status: EventStatus): readonly EventStatus[] {
+  return statuses.includes(status)
+    ? statuses.filter((each) => each !== status)
+    : EVENT_STATUSES.filter((each) => each === status || statuses.includes(each));
+}
+
+export function DiscoveryScreen({
+  initialStatuses = DEFAULT_EVENT_STATUSES,
+}: {
+  initialStatuses?: readonly EventStatus[];
+}) {
   const catalog = useCatalog();
   const state = useCatalogState();
-  const indexes = useEventIndexes();
+  const [statuses, setStatuses] = useState(initialStatuses);
+  const selection = useMemo(() => ({ statuses }), [statuses]);
+  const answer = useEventQuery(selection);
+  const toggleStatus = useCallback((status: EventStatus) => setStatuses((current) => toggled(current, status)), []);
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
+  if (!answer || state.status !== 'ready') return <EventListSkeleton />;
   return (
     <View className="flex-1 bg-canvas">
-      {indexes && state.status === 'ready' ? <EventList indexes={indexes} state={state} /> : <EventListSkeleton />}
+      <StatusSummary summary={answer.summary} selected={statuses} onToggle={toggleStatus} />
+      <EventList indexes={answer.indexes} state={state} />
     </View>
   );
 }

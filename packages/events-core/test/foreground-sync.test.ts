@@ -10,7 +10,7 @@ import {
   type Clock,
   type IdleScheduler,
 } from '../src/index.ts';
-import { ENDPOINT_URL, scriptedHttp } from './support/fakes.ts';
+import { ENDPOINT_URL, fakeClock, scriptedHttp } from './support/fakes.ts';
 
 const START = Date.UTC(2026, 11, 2, 15);
 const MINIMUM_RETRY_DELAY = 30_000;
@@ -66,11 +66,6 @@ function fakeScheduler(clock: { now(): number; advance(ms: number): void }) {
     },
     timerCount: () => timers.size,
   };
-}
-
-function fakeClock(start: number) {
-  let now = start;
-  return { now: () => now, advance: (ms: number) => (now += ms) };
 }
 
 function settled(catalog: { subscribe(listener: () => void): () => void; getState(): CatalogState }) {

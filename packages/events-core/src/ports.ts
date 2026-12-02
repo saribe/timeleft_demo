@@ -44,6 +44,8 @@ export type CacheStore = {
 export type Clock = {
   /** Milliseconds since the Unix epoch. */
   now(): number;
+  /** Calls `callback` once after `delayMs`; the returned function cancels it. */
+  setTimeout(callback: () => void, delayMs: number): () => void;
 };
 
 /** Schedules deferred work without assuming a particular JavaScript runtime. */
