@@ -1,5 +1,6 @@
 import { FlashList } from '@shopify/flash-list';
-import { useCallback } from 'react';
+import type { CatalogState } from '@timeleft/events-core';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { useCatalog, useCatalogState, useEventIndexes } from '@/catalog/CatalogProvider';
@@ -7,6 +8,7 @@ import { useCatalog, useCatalogState, useEventIndexes } from '@/catalog/CatalogP
 import { CatalogError } from './CatalogError';
 import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
+import { LastUpdated } from './LastUpdated';
 
 function renderRow({ item }: { item: number }) {
   return (
@@ -16,15 +18,30 @@ function renderRow({ item }: { item: number }) {
   );
 }
 
-function EventList({ indexes }: { indexes: readonly number[] }) {
+type ReadyState = Extract<CatalogState, { status: 'ready' }>;
+
+function EventList({ indexes, state }: { indexes: readonly number[]; state: ReadyState }) {
   const catalog = useCatalog();
   const keyOf = useCallback((index: number) => catalog.event(index).id, [catalog]);
+
+  // Only a pull shows the spinner; background revalidations stay quiet.
+  const [pulled, setPulled] = useState(false);
+  if (pulled && !state.revalidating) setPulled(false);
+  const onRefresh = useCallback(() => {
+    setPulled(true);
+    catalog.refresh();
+  }, [catalog]);
+
   return (
     <FlashList
       data={indexes}
       renderItem={renderRow}
       keyExtractor={keyOf}
-      ListHeaderComponent={<View className="h-xs" />}
+      refreshing={pulled && state.revalidating}
+      onRefresh={onRefresh}
+      ListHeaderComponent={
+        <LastUpdated lastUpdatedAt={state.lastUpdatedAt} revalidating={state.revalidating} offline={state.offline} />
+      }
     />
   );
 }
@@ -36,6 +53,8 @@ export function DiscoveryScreen() {
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
   return (
-    <View className="flex-1 bg-canvas">{indexes ? <EventList indexes={indexes} /> : <EventListSkeleton />}</View>
+    <View className="flex-1 bg-canvas">
+      {indexes && state.status === 'ready' ? <EventList indexes={indexes} state={state} /> : <EventListSkeleton />}
+    </View>
   );
 }

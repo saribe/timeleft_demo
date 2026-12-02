@@ -10,6 +10,8 @@ export type CatalogState =
   | {
       readonly status: 'ready';
       readonly eventCount: number;
+      /** Changes only when a different Event Catalog is shown, so a 304 leaves query results valid. */
+      readonly catalogVersion: number;
       /** When the shown Event Catalog was last fetched or confirmed unchanged by the server. */
       readonly lastUpdatedAt: number;
       readonly revalidating: boolean;
@@ -42,7 +44,8 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
   /** The shown Event Catalog and the response it came from; both set, or neither. */
-  let shown: { dataset: ShapedDataset; response: CachedResponse } | undefined;
+  let shown: { dataset: ShapedDataset; response: CachedResponse; version: number } | undefined;
+  let versions = 0;
 
   function setState(next: CatalogState) {
     state = next;
@@ -51,8 +54,15 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
 
   function readyState(revalidating: boolean, offline: boolean): CatalogState {
     if (!shown) throw new Error('No Event Catalog to show');
-    const { dataset, response } = shown;
-    return { status: 'ready', eventCount: dataset.count, lastUpdatedAt: response.storedAt, revalidating, offline };
+    const { dataset, response, version } = shown;
+    return {
+      status: 'ready',
+      eventCount: dataset.count,
+      catalogVersion: version,
+      lastUpdatedAt: response.storedAt,
+      revalidating,
+      offline,
+    };
   }
 
   let generation = 0;
@@ -97,7 +107,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   async function show(current: number, dataset: ShapedDataset, response: CachedResponse) {
     await persist(response);
     if (current !== generation) return;
-    shown = { dataset, response };
+    shown = { dataset, response, version: dataset === shown?.dataset ? shown.version : ++versions };
     settle(current, readyState(false, false));
   }
 
@@ -141,7 +151,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     const cached = await readCache();
     if (current !== generation) return;
     if (cached) {
-      shown = cached;
+      shown = { ...cached, version: ++versions };
       if (ports.clock.now() < freshUntil(cached.response, fallbackTtlMs)) {
         settle(current, readyState(false, false));
         return;

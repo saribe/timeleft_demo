@@ -349,6 +349,23 @@ describe('Event Catalog repository: pull to refresh', () => {
     assert.equal(state.lastUpdatedAt, FIRST_LAUNCH + MINUTE);
   });
 
+  test('the catalog version stays the same after a 304 and changes when a new body arrives', async () => {
+    const clock = fakeClock(FIRST_LAUNCH);
+    const http = scriptedHttp(
+      cdnOk(pinnedCatalogBody(), FIRST_LAUNCH),
+      notModified(FIRST_LAUNCH),
+      cdnOk(payload({ id: 'evt_new' }), FIRST_LAUNCH),
+    );
+    const { catalog } = launch(http.client, createMemoryCacheStore(), clock);
+    const first = ready(await started(catalog)).catalogVersion;
+
+    const afterNotModified = ready(await refreshed(catalog)).catalogVersion;
+    const afterNewBody = ready(await refreshed(catalog)).catalogVersion;
+
+    assert.equal(afterNotModified, first);
+    assert.notEqual(afterNewBody, first);
+  });
+
   test('a refresh while one is in flight sends no second request', async () => {
     const cacheStore = createMemoryCacheStore();
     const clock = fakeClock(FIRST_LAUNCH);
