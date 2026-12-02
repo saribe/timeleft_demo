@@ -110,6 +110,38 @@ describe('Event Catalog repository: browsing from the network', () => {
   });
 });
 
+describe('Event Catalog repository: name search', () => {
+  test('matches Event Type and Location names regardless of case, accents or small typos, and ANDs words', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        {
+          id: 'paris-dinner',
+          type: 'Dinner',
+          zone: { id: 1, name: 'Montmartre', city: { name: 'Paris', country: { name: 'France' } } },
+        },
+        {
+          id: 'zurich-drink',
+          type: 'Drink',
+          zone: { id: 2, name: 'Altstadt', city: { name: 'Zürich', country: { name: 'Switzerland' } } },
+        },
+        {
+          id: 'sao-paulo-dinner',
+          type: 'Dinner',
+          zone: { id: 3, name: 'Brooklyn', city: { name: 'São Paulo', country: { name: 'Brazil' } } },
+        },
+      ),
+    );
+
+    await assertSearches(catalog, 'PARIS', ['paris-dinner']);
+    await assertSearches(catalog, 'paris', ['paris-dinner']);
+    await assertSearches(catalog, 'zurich', ['zurich-drink']);
+    await assertSearches(catalog, 'sao paulo', ['sao-paulo-dinner']);
+    await assertSearches(catalog, 'dinr', ['paris-dinner', 'sao-paulo-dinner']);
+    await assertSearches(catalog, 'brooklin', ['sao-paulo-dinner']);
+    await assertSearches(catalog, 'paris dinner', ['paris-dinner']);
+  });
+});
+
 describe('Event Catalog repository: failed fetches', () => {
   test('a network failure with nothing loaded becomes an error state with no Events', async () => {
     const { client } = scriptedHttp(new TypeError('Network request failed'));
@@ -187,6 +219,11 @@ function viewById(catalog: EventCatalog, indexes: Int32Array, id: string): Event
   const view = Array.from(indexes, (index) => catalog.event(index)).find((event) => event.id === id);
   assert.ok(view, `no Event ${id} in the query result`);
   return view;
+}
+
+async function assertSearches(catalog: EventCatalog, search: string, expectedIds: readonly string[]) {
+  const { indexes } = await catalog.query({ search });
+  assert.deepEqual(Array.from(indexes, (index) => catalog.event(index).id), expectedIds);
 }
 
 function pick<T, K extends keyof T>(value: T, ...keys: K[]): Pick<T, K> {

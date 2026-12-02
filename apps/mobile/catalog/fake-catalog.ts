@@ -25,8 +25,13 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
     refresh() {},
     getState: () => state,
     subscribe: () => () => {},
-    async query({ statuses = DEFAULT_EVENT_STATUSES } = {}) {
-      const indexes = [...events.keys()].filter((index) => statuses.includes(events[index]!.status));
+    async query({ statuses = DEFAULT_EVENT_STATUSES, search = '' } = {}) {
+      const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
+      const indexes = [...events.keys()].filter((index) => {
+        const event = events[index]!;
+        const names = `${event.type} ${event.zone} ${event.city} ${event.country}`.toLowerCase();
+        return statuses.includes(event.status) && words.every((word) => names.includes(word));
+      });
       return { indexes: Int32Array.from(indexes), summary };
     },
     event(index) {

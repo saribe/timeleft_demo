@@ -8,7 +8,11 @@
 
 Spec: `.scratch/event-discovery/spec.md`
 
-- [ ] Repository tests pin the brief's cases: "PARIS" and "paris" behave the same, "zurich" finds Zürich, "sao paulo" finds São Paulo, "dinr" and "brooklin" find dinner and Brooklyn, and "paris dinner" ANDs its words.
-- [ ] The core has no search-library dependency, and the matcher passes the worklet compilation check once ticket 08 has landed.
-- [ ] The Status Summary reflects the search.
-- [ ] Stories with baselines exist for the empty, typing and no-results states, including clear-filters in the empty state.
+- [x] Repository tests pin the brief's cases: "PARIS" and "paris" behave the same, "zurich" finds Zürich, "sao paulo" finds São Paulo, "dinr" and "brooklin" find dinner and Brooklyn, and "paris dinner" ANDs its words.
+- [x] The core has no search-library dependency, and the matcher passes the worklet compilation check once ticket 08 has landed.
+- [x] The Status Summary reflects the search.
+- [x] Stories with baselines exist for the empty, typing and no-results states, including clear-filters in the empty state.
+
+## Comments
+
+- 2026-12-02: Implemented the hand-written case/accent-folding Damerau-Levenshtein name index and asynchronous incremental search. Added responsive input and clear actions, behavioural repository coverage, and visual baselines. `pnpm check` passes.
