@@ -1,4 +1,4 @@
-import type { CatalogState, EventCatalog, EventView } from '@timeleft/events-core';
+import type { CatalogState, EventCatalog, EventView, Selection, StatusSummary } from '@timeleft/events-core';
 import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CatalogContext = createContext<EventCatalog | null>(null);
@@ -18,24 +18,32 @@ export function useCatalogState(): CatalogState {
   return useSyncExternalStore(catalog.subscribe, catalog.getState, catalog.getState);
 }
 
-/** The Event indexes to list, or `undefined` until the catalog is ready and the query has answered. */
-export function useEventIndexes(): readonly number[] | undefined {
+export type EventQueryAnswer = { readonly indexes: readonly number[]; readonly summary: StatusSummary };
+
+/**
+ * The Events of a Selection and its Status Summary, or `undefined` until the
+ * catalog is ready and the query has answered. While a newer query is pending
+ * over the same catalog version, the previous answer stays, so the list
+ * doesn't flash when a filter changes or an Event changes status.
+ * Pass a stable Selection.
+ */
+export function useEventQuery(selection: Selection): EventQueryAnswer | undefined {
   const catalog = useCatalog();
   const state = useCatalogState();
-  const [answer, setAnswer] = useState<{ state: CatalogState; indexes: readonly number[] }>();
+  const [answer, setAnswer] = useState<{ catalogVersion: number } & EventQueryAnswer>();
 
   useEffect(() => {
     if (state.status !== 'ready') return;
     let current = true;
-    void catalog.query().then(({ indexes }) => {
-      if (current) setAnswer({ state, indexes: Array.from(indexes) });
+    void catalog.query(selection).then(({ indexes, summary }) => {
+      if (current) setAnswer({ catalogVersion: state.catalogVersion, indexes: Array.from(indexes), summary });
     });
     return () => {
       current = false;
     };
-  }, [catalog, state]);
+  }, [catalog, state, selection]);
 
-  return answer?.state === state ? answer.indexes : undefined;
+  return state.status === 'ready' && answer?.catalogVersion === state.catalogVersion ? answer : undefined;
 }
 
 /** Re-reads the Event whenever the catalog state changes, since a new dataset can move indexes. */
