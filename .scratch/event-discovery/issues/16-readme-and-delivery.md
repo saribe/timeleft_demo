@@ -12,7 +12,7 @@ The git history is preserved, and the raw AI conversation export has a documente
 
 **Blocked by:** 01–15 (all)
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 Spec: `.scratch/event-discovery/spec.md`
 

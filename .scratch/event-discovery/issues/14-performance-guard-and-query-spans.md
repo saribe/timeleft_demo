@@ -4,7 +4,7 @@
 
 **Blocked by:** 08, 09, 10
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 Spec: `.scratch/event-discovery/spec.md`
 
