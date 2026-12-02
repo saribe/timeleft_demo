@@ -6,10 +6,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:visual",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:deno && pnpm test:browser && pnpm test:visual",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
+    "test:deno": "pnpm --filter @timeleft/events-core test:deno",
+    "test:browser": "pnpm --filter @timeleft/events-core test:browser",
     "test:visual": "pnpm --filter mobile test:visual",
     "test:visual:update": "pnpm --filter mobile test:visual:update"
   }
