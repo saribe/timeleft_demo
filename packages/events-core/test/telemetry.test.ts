@@ -100,4 +100,42 @@ describe('Telemetry port', () => {
 
     assert.deepEqual(spans, ['events.ingestion']);
   });
+
+  test('records a query span with the Selection result count', async () => {
+    const spans: { name: string; attributes: Record<string, string | number | boolean> }[] = [];
+    const { client } = scriptedHttp(ok(JSON.stringify([])));
+    const catalog = createEventCatalog(
+      {
+        http: client,
+        ingestion: inlineIngestion,
+        telemetry: {
+          logger: { emit() {} },
+          meter: { createCounter: () => ({ add() {} }) },
+          tracer: {
+            startSpan: (name, attributes) => {
+              const span = { ...attributes };
+              return {
+                setAttribute: (key: string, value: string | number | boolean) => void (span[key] = value),
+                end: () => void spans.push({ name, attributes: span }),
+              };
+            },
+          },
+        },
+        ...emptyCache(),
+      },
+      { endpointUrl: ENDPOINT_URL },
+    );
+
+    const ready = new Promise<void>((resolve) => {
+      catalog.subscribe(() => catalog.getState().status === 'ready' && resolve());
+    });
+    catalog.start();
+    await ready;
+    await catalog.query({ search: 'dinner' });
+
+    assert.deepEqual(spans, [
+      { name: 'events.ingestion', attributes: { 'events.body_bytes': 2 } },
+      { name: 'events.query', attributes: { 'events.result_count': 0 } },
+    ]);
+  });
 });

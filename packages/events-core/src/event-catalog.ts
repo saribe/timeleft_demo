@@ -271,15 +271,21 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     },
     async query(selection = {}) {
       if (!shown) return NO_EVENTS;
-      const words = searchWords(selection.search);
-      const prior = previousSearch;
-      const narrowed =
-        prior !== undefined &&
-        words.length >= prior.words.length &&
-        prior.words.every((word, index) => words[index]?.startsWith(word));
-      const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
-      previousSearch = { words, candidates: result.searchCandidates };
-      return result;
+      const span = telemetry.tracer?.startSpan('events.query');
+      try {
+        const words = searchWords(selection.search);
+        const prior = previousSearch;
+        const narrowed =
+          prior !== undefined &&
+          words.length >= prior.words.length &&
+          prior.words.every((word, index) => words[index]?.startsWith(word));
+        const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
+        previousSearch = { words, candidates: result.searchCandidates };
+        span?.setAttribute?.('events.result_count', result.indexes.length);
+        return result;
+      } finally {
+        span?.end();
+      }
     },
     event(index) {
       if (!shown) throw new RangeError('The Event Catalog is not ready');
