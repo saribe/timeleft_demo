@@ -1,11 +1,14 @@
 import { FlashList } from '@shopify/flash-list';
-import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus } from '@timeleft/events-core';
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { DEFAULT_EVENT_STATUSES, EVENT_STATUSES, type CatalogState, type EventStatus, type Selection } from '@timeleft/events-core';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { useCatalog, useCatalogState, useEventQuery } from '@/catalog/CatalogProvider';
+import { deviceCityPreference } from '@/catalog/city-preference-device';
+import type { CityPreferenceStore } from '@/catalog/city-preference';
 
 import { CatalogError } from './CatalogError';
+import { EventFilters, resetSelection } from './EventFilters';
 import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
 import { LastUpdated } from './LastUpdated';
@@ -21,15 +24,7 @@ function renderRow({ item }: { item: number }) {
 
 type ReadyState = Extract<CatalogState, { status: 'ready' }>;
 
-function EventList({
-  indexes,
-  state,
-  onClear,
-}: {
-  indexes: readonly number[];
-  state: ReadyState;
-  onClear: () => void;
-}) {
+function EventList({ indexes, state }: { indexes: readonly number[]; state: ReadyState }) {
   const catalog = useCatalog();
   const keyOf = useCallback((index: number) => catalog.event(index).id, [catalog]);
 
@@ -48,19 +43,7 @@ function EventList({
       keyExtractor={keyOf}
       refreshing={pulled && state.revalidating}
       onRefresh={onRefresh}
-      ListHeaderComponent={
-        <>
-          <LastUpdated lastUpdatedAt={state.lastUpdatedAt} revalidating={state.revalidating} offline={state.offline} />
-          {indexes.length === 0 ? (
-            <View className="items-center gap-sm px-screen-x py-xl">
-              <Text className="text-body font-medium text-ink">No Events match this Selection</Text>
-              <Pressable accessibilityRole="button" onPress={onClear}>
-                <Text className="text-body font-medium text-accent">Clear filters</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </>
-      }
+      ListHeaderComponent={<LastUpdated lastUpdatedAt={state.lastUpdatedAt} revalidating={state.revalidating} offline={state.offline} />}
     />
   );
 }
@@ -74,22 +57,55 @@ function toggled(statuses: readonly EventStatus[], status: EventStatus): readonl
 export function DiscoveryScreen({
   initialStatuses = DEFAULT_EVENT_STATUSES,
   initialSearch = '',
+  cityPreference = deviceCityPreference,
 }: {
   initialStatuses?: readonly EventStatus[];
   initialSearch?: string;
+  cityPreference?: CityPreferenceStore;
 }) {
   const catalog = useCatalog();
   const state = useCatalogState();
-  const [statuses, setStatuses] = useState(initialStatuses);
   const [search, setSearch] = useState(initialSearch);
   const deferredSearch = useDeferredValue(search);
-  const selection = useMemo(() => ({ statuses, search: deferredSearch }), [deferredSearch, statuses]);
-  const answer = useEventQuery(selection);
-  const toggleStatus = useCallback((status: EventStatus) => setStatuses((current) => toggled(current, status)), []);
-  const clear = useCallback(() => {
-    setSearch('');
-    setStatuses(DEFAULT_EVENT_STATUSES);
-  }, []);
+  const [selection, setSelection] = useState<Selection>({ statuses: initialStatuses, dateWindow: 'any', sort: 'soonest' });
+  const querySelection = useMemo(() => ({ ...selection, search: deferredSearch }), [deferredSearch, selection]);
+  const answer = useEventQuery(querySelection);
+  const [cityLoaded, setCityLoaded] = useState(false);
+  const savedCity = useRef<string | undefined>(undefined);
+  const selectedStatuses = selection.statuses ?? DEFAULT_EVENT_STATUSES;
+  const toggleStatus = useCallback(
+    (status: EventStatus) => setSelection((current) => ({ ...current, statuses: toggled(current.statuses ?? DEFAULT_EVENT_STATUSES, status) })),
+    [],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void cityPreference.getCity().then((city) => {
+      if (active) {
+        savedCity.current = city;
+        setCityLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [cityPreference]);
+
+  useEffect(() => {
+    const city = savedCity.current;
+    if (!cityLoaded || !city || !answer || selection.city) return;
+    if (answer.facets.cities.some(({ value }) => value === city)) {
+      setSelection((current) => ({ ...current, city }));
+    }
+  }, [answer, cityLoaded, selection.city]);
+
+  const changeSelection = useCallback(
+    (next: Selection) => {
+      setSelection(next);
+      if (next.city !== selection.city) void cityPreference.setCity(next.city);
+    },
+    [cityPreference, selection.city],
+  );
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
   if (!answer || state.status !== 'ready') return <EventListSkeleton />;
@@ -109,8 +125,20 @@ export function DiscoveryScreen({
           </Pressable>
         ) : null}
       </View>
-      <StatusSummary summary={answer.summary} selected={statuses} onToggle={toggleStatus} />
-      <EventList indexes={answer.indexes} state={state} onClear={clear} />
+      <StatusSummary summary={answer.summary} selected={selectedStatuses} onToggle={toggleStatus} />
+      <EventFilters selection={selection} facets={answer.facets} onChange={changeSelection} />
+      {answer.indexes.length === 0 ? (
+        <View className="flex-1 items-center justify-center gap-sm px-screen-x">
+          <Text accessibilityRole="header" className="type-title-section text-content">
+            No Events match these filters
+          </Text>
+          <Pressable accessibilityRole="button" onPress={() => changeSelection(resetSelection())}>
+            <Text className="type-link text-content">Reset filters</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <EventList indexes={answer.indexes} state={state} />
+      )}
     </View>
   );
 }

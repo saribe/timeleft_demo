@@ -14,9 +14,9 @@ import { emptyCache, ENDPOINT_URL, fakeClock, heldHttp, ok, pinnedCatalogBody, s
 /** Before the catalog's first Start Time, so every Event that isn't Cancelled is Upcoming. */
 const BEFORE_THE_CATALOG = Date.UTC(2024, 0, 1);
 
-function catalogWith(http: HttpClient) {
+function catalogWith(http: HttpClient, now = BEFORE_THE_CATALOG) {
   const catalog = createEventCatalog(
-    { http, ingestion: inlineIngestion, ...emptyCache(), clock: fakeClock(BEFORE_THE_CATALOG) },
+    { http, ingestion: inlineIngestion, ...emptyCache(), clock: fakeClock(now) },
     { endpointUrl: ENDPOINT_URL },
   );
   const states: CatalogState['status'][] = [];
@@ -111,7 +111,7 @@ describe('Event Catalog repository: browsing from the network', () => {
 });
 
 describe('Event Catalog repository: name search', () => {
-  test('matches Event Type and Location names regardless of case, accents or small typos, and ANDs words', async () => {
+  test('matches Event Type and Location names regardless of case, accents or small typos, ANDs words, and combines with filters', async () => {
     const { catalog } = await readyCatalog(
       payload(
         {
@@ -139,6 +139,112 @@ describe('Event Catalog repository: name search', () => {
     await assertSearches(catalog, 'dinr', ['paris-dinner', 'sao-paulo-dinner']);
     await assertSearches(catalog, 'brooklin', ['sao-paulo-dinner']);
     await assertSearches(catalog, 'paris dinner', ['paris-dinner']);
+    assert.deepEqual(
+      Array.from((await catalog.query({ search: 'dinner', country: 'Brazil', zones: ['Brooklyn'] })).indexes, (index) => catalog.event(index).id),
+      ['sao-paulo-dinner'],
+    );
+  });
+});
+
+describe('Event Catalog repository: filtering and sorting Events', () => {
+  test('filters the Selection by Country, City, Zones, Event Types, Event Status, date and Spots Left', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'london-open', date: '2024-01-01T10:00:00.000Z', type: 'brunch', booked: 2, capacity: 10 },
+        {
+          id: 'london-full',
+          date: '2024-01-01T11:00:00.000Z',
+          type: 'dinner',
+          booked: 10,
+          capacity: 10,
+          status: 'upcoming',
+        },
+        {
+          id: 'paris-open',
+          date: '2024-01-01T12:00:00.000Z',
+          type: 'dinner',
+          zone: { id: 28, name: 'Le Marais', city: { id: 12, name: 'Paris', country: { id: 8, name: 'France' } } },
+          booked: 1,
+          capacity: 5,
+        },
+      ),
+    );
+
+    const { indexes } = await catalog.query({
+      country: 'United Kingdom',
+      city: 'London',
+      zones: ['Soho'],
+      types: ['brunch'],
+      statuses: ['upcoming'],
+      dateWindow: 'today',
+      spotsLeftOnly: true,
+    });
+
+    assert.deepEqual(Array.from(indexes, (index) => catalog.event(index).id), ['london-open']);
+  });
+
+  test('sorts by soonest, most Spots Left and popularity, using Start Time to break ties and unknown Booked last', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'first', date: '2027-03-01T10:00:00.000Z', booked: 5, capacity: 10 },
+        { id: 'second', date: '2027-03-01T11:00:00.000Z', booked: 5, capacity: 10 },
+        { id: 'many-spots', date: '2027-03-01T12:00:00.000Z', booked: 1, capacity: 10 },
+        { id: 'unknown-booked', date: '2027-03-01T09:00:00.000Z', booked: null, capacity: 10 },
+      ),
+    );
+
+    const ids = async (sort: 'soonest' | 'spots-left' | 'popular') =>
+      Array.from((await catalog.query({ statuses: ['upcoming'], sort })).indexes, (index) => catalog.event(index).id);
+
+    assert.deepEqual(await ids('soonest'), ['unknown-booked', 'first', 'second', 'many-spots']);
+    assert.deepEqual(await ids('spots-left'), ['many-spots', 'first', 'second', 'unknown-booked']);
+    assert.deepEqual(await ids('popular'), ['first', 'second', 'many-spots', 'unknown-booked']);
+  });
+
+  test('reports derived facet options and status counts for the current Selection, and a reset Selection restores defaults', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'london', type: 'brunch' },
+        {
+          id: 'paris',
+          type: 'dinner',
+          zone: { id: 28, name: 'Le Marais', city: { id: 12, name: 'Paris', country: { id: 8, name: 'France' } } },
+        },
+      ),
+    );
+
+    const selected = await catalog.query({ country: 'France', city: 'Paris', statuses: ['upcoming'] });
+    assert.deepEqual(selected.facets.countries, [
+      { value: 'France', count: 1 },
+      { value: 'United Kingdom', count: 1 },
+    ]);
+    assert.deepEqual(selected.facets.cities, [{ value: 'Paris', count: 1 }]);
+    assert.deepEqual(selected.facets.zones, [{ value: 'Le Marais', count: 1 }]);
+    assert.deepEqual(selected.facets.types, [{ value: 'dinner', count: 1 }]);
+    assert.equal(selected.summary.total, 1);
+    assert.equal(selected.summary.upcoming, 1);
+
+    const reset = await catalog.query();
+    assert.deepEqual(Array.from(reset.indexes, (index) => catalog.event(index).id), ['london', 'paris']);
+  });
+
+  test('uses the fake clock for Today, This week and This month date windows', async () => {
+    const { catalog } = await readyCatalogAt(
+      payload(
+        { id: 'today', date: '2027-03-01T20:00:00.000Z' },
+        { id: 'this-week', date: '2027-03-07T20:00:00.000Z' },
+        { id: 'this-month', date: '2027-03-31T20:00:00.000Z' },
+        { id: 'next-month', date: '2027-04-01T20:00:00.000Z' },
+      ),
+      Date.UTC(2027, 2, 1, 8), // Monday
+    );
+    const ids = async (dateWindow: 'today' | 'this-week' | 'this-month' | 'any') =>
+      Array.from((await catalog.query({ dateWindow })).indexes, (index) => catalog.event(index).id);
+
+    assert.deepEqual(await ids('today'), ['today']);
+    assert.deepEqual(await ids('this-week'), ['today', 'this-week']);
+    assert.deepEqual(await ids('this-month'), ['today', 'this-week', 'this-month']);
+    assert.deepEqual(await ids('any'), ['today', 'this-week', 'this-month', 'next-month']);
   });
 });
 
@@ -207,8 +313,12 @@ describe('Event Catalog repository: failed fetches', () => {
 });
 
 async function readyCatalog(body: string) {
+  return readyCatalogAt(body, BEFORE_THE_CATALOG);
+}
+
+async function readyCatalogAt(body: string, now: number) {
   const { client, requests } = scriptedHttp(ok(body));
-  const { catalog, states } = catalogWith(client);
+  const { catalog, states } = catalogWith(client, now);
   const done = settled(catalog);
   catalog.start();
   assert.equal((await done).status, 'ready');

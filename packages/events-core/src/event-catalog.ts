@@ -6,7 +6,7 @@ import { searchWords } from './name-matcher.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { createForegroundSyncScheduler, type ForegroundSyncScheduler } from './sync-scheduler.ts';
 import { consoleTelemetry } from './telemetry.ts';
-import { EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
+import { EMPTY_QUERY_FACETS, EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
 export type CatalogState =
@@ -49,7 +49,7 @@ export type EventCatalog = {
 /** Platform timers overflow past a signed 32-bit delay. */
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
-const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY };
+const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY, facets: EMPTY_QUERY_FACETS };
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
