@@ -24,9 +24,17 @@ export type IngestionStrategy = {
   run(body: string): Promise<ShapedDataset>;
 };
 
+export type Clock = {
+  /** Epoch milliseconds. */
+  now(): number;
+  /** Calls `callback` once after `delayMs`; the returned function cancels it. */
+  setTimeout(callback: () => void, delayMs: number): () => void;
+};
+
 export type EventCatalogPorts = {
   readonly http: HttpClient;
   readonly ingestion: IngestionStrategy;
+  readonly clock: Clock;
 };
 
 export type EventCatalogConfig = {

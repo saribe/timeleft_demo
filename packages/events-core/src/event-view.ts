@@ -1,3 +1,4 @@
+import { eventStatus, type EventStatus } from './event-status.ts';
 import { BOOKED_UNKNOWN, type ShapedDataset } from './shaped-dataset.ts';
 
 /** A display-ready, read-only Event, built on demand from the Shaped Dataset columns. */
@@ -15,13 +16,15 @@ export type EventView = {
   /** `null` when Booked is unknown. */
   readonly spotsLeft: number | null;
   readonly full: boolean;
+  /** As of the moment the view was read. */
+  readonly status: EventStatus;
 };
 
 function name(dataset: ShapedDataset, column: Int32Array, index: number): string {
   return dataset.strings[column[index] ?? -1] ?? '';
 }
 
-export function eventView(dataset: ShapedDataset, index: number): EventView {
+export function eventView(dataset: ShapedDataset, index: number, now: number): EventView {
   if (!Number.isInteger(index) || index < 0 || index >= dataset.count) {
     throw new RangeError(`No Event at index ${index}`);
   }
@@ -40,5 +43,6 @@ export function eventView(dataset: ShapedDataset, index: number): EventView {
     booked,
     spotsLeft,
     full: spotsLeft === 0,
+    status: eventStatus(dataset, index, now),
   };
 }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import type { HttpClient, HttpRequest, HttpResponse } from '../../src/index.ts';
+import type { Clock, HttpClient, HttpRequest, HttpResponse } from '../../src/index.ts';
 
 export const ENDPOINT_URL = 'https://cdn.example.test/mobile-events.json';
 
@@ -34,6 +34,33 @@ export function scriptedHttp(...steps: ScriptedStep[]) {
     },
   };
   return { client, requests };
+}
+
+/** A clock that only moves when the test advances it, firing due timers in time order. */
+export function fakeClock(start: number) {
+  let now = start;
+  let nextId = 0;
+  const timers = new Map<number, { at: number; callback: () => void }>();
+  const clock: Clock = {
+    now: () => now,
+    setTimeout(callback, delayMs) {
+      const id = nextId++;
+      timers.set(id, { at: now + Math.max(0, delayMs), callback });
+      return () => timers.delete(id);
+    },
+  };
+  function advanceTo(time: number) {
+    for (;;) {
+      const due = [...timers].filter(([, timer]) => timer.at <= time).sort(([, a], [, b]) => a.at - b.at)[0];
+      if (!due) break;
+      const [id, timer] = due;
+      timers.delete(id);
+      now = timer.at;
+      timer.callback();
+    }
+    now = time;
+  }
+  return { clock, advanceTo, pendingTimers: () => timers.size };
 }
 
 /** An HTTP client whose single response is held until the test releases it. */

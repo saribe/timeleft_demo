@@ -1,6 +1,7 @@
+import { nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
 import type { EventCatalogConfig, EventCatalogPorts } from './ports.ts';
-import { runQuery, type QueryResult } from './query.ts';
+import { EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
 export type CatalogState =
@@ -15,14 +16,21 @@ export type EventCatalog = {
   /** Re-fetches the Event Catalog; does nothing while a fetch is in flight. */
   refresh(): void;
   getState(): CatalogState;
-  /** Called after every state change; read the new state with `getState`. */
+  /**
+   * Called after every state change, and when an Event changes status as time
+   * passes; read the new state with `getState`.
+   */
   subscribe(listener: () => void): () => void;
-  query(): Promise<QueryResult>;
+  /** The Events of the Selection, as of now, with its Status Summary. */
+  query(selection?: Selection): Promise<QueryResult>;
   /** The Event at an index from the latest query, valid until the state changes. */
   event(index: number): EventView;
 };
 
-const NO_EVENTS: QueryResult = { indexes: new Int32Array(0) };
+/** Platform timers overflow past a signed 32-bit delay. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+
+const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY };
 
 export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalogConfig): EventCatalog {
   const listeners = new Set<() => void>();
@@ -32,6 +40,23 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   function setState(next: CatalogState) {
     state = next;
     for (const listener of [...listeners]) listener();
+  }
+
+  let cancelStatusTimer = () => {};
+
+  /** Re-announces the ready state whenever an Event changes status, so listeners re-query. */
+  function trackStatuses() {
+    cancelStatusTimer();
+    if (!dataset) return;
+    const changeAt = nextStatusChange(dataset, ports.clock.now());
+    if (changeAt === undefined) return;
+    cancelStatusTimer = ports.clock.setTimeout(
+      () => {
+        if (ports.clock.now() >= changeAt && state.status === 'ready') setState({ ...state });
+        trackStatuses();
+      },
+      Math.min(changeAt - ports.clock.now(), MAX_TIMER_DELAY_MS),
+    );
   }
 
   let generation = 0;
@@ -51,6 +76,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       if (current !== generation) return;
       dataset = next;
       setState({ status: 'ready', eventCount: next.count });
+      trackStatuses();
     } catch (error) {
       if (current !== generation) return;
       setState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
@@ -66,6 +92,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     stop() {
       generation++;
       inFlight = false;
+      cancelStatusTimer();
     },
     refresh() {
       void load();
@@ -75,12 +102,12 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async query() {
-      return dataset ? runQuery(dataset) : NO_EVENTS;
+    async query(selection = {}) {
+      return dataset ? runQuery(dataset, selection, ports.clock.now()) : NO_EVENTS;
     },
     event(index) {
       if (!dataset) throw new RangeError('The Event Catalog is not ready');
-      return eventView(dataset, index);
+      return eventView(dataset, index, ports.clock.now());
     },
   };
 }

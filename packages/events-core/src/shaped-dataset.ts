@@ -13,6 +13,8 @@ export type ShapedDataset = {
   readonly id: Int32Array;
   /** Epoch milliseconds. */
   readonly startTime: Float64Array;
+  /** Start Time plus the Event Duration of the Event Type, in epoch milliseconds. */
+  readonly endTime: Float64Array;
   readonly capacity: Int32Array;
   /** `BOOKED_UNKNOWN` when the catalog doesn't say. */
   readonly booked: Int32Array;

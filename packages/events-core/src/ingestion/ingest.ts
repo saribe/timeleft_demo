@@ -17,6 +17,12 @@ type RawRecord = {
   status?: unknown;
 };
 
+const HOUR_MS = 3_600_000;
+
+/** The assumed Event Duration per Event Type; the product team has to confirm them (ADR-0005). */
+const EVENT_DURATION_HOURS: Readonly<Record<string, number>> = { dinner: 3, drink: 2, brunch: 2, run: 1 };
+const OTHER_EVENT_DURATION_HOURS = 2;
+
 type Interner = { strings: string[]; indexes: Map<string, number> };
 
 function intern(interner: Interner, value: string): number {
@@ -49,6 +55,7 @@ export function ingest(body: string): ShapedDataset {
   const capacityBound = records.length;
   const id = new Int32Array(capacityBound);
   const startTime = new Float64Array(capacityBound);
+  const endTime = new Float64Array(capacityBound);
   const capacity = new Int32Array(capacityBound);
   const booked = new Int32Array(capacityBound);
   const typeName = new Int32Array(capacityBound);
@@ -69,10 +76,12 @@ export function ingest(body: string): ShapedDataset {
     seenIds.add(eventId);
 
     id[count] = intern(interner, eventId);
+    const type = (textOf(record.type) ?? '').trim().toLowerCase() || 'other';
     startTime[count] = start;
+    endTime[count] = start + (EVENT_DURATION_HOURS[type] ?? OTHER_EVENT_DURATION_HOURS) * HOUR_MS;
     capacity[count] = countOf(record.capacity) ?? 0;
     booked[count] = countOf(record.booked) ?? BOOKED_UNKNOWN;
-    typeName[count] = intern(interner, (textOf(record.type) ?? '').trim().toLowerCase() || 'other');
+    typeName[count] = intern(interner, type);
     zoneName[count] = intern(interner, zone);
     cityName[count] = intern(interner, city);
     countryName[count] = intern(interner, country);
@@ -85,6 +94,7 @@ export function ingest(body: string): ShapedDataset {
     strings: interner.strings,
     id: id.slice(0, count),
     startTime: startTime.slice(0, count),
+    endTime: endTime.slice(0, count),
     capacity: capacity.slice(0, count),
     booked: booked.slice(0, count),
     typeName: typeName.slice(0, count),
