@@ -6,7 +6,7 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { useCatalog, useCatalogState, useEventQuery } from '@/catalog/CatalogProvider';
 import { deviceCityPreference } from '@/catalog/city-preference-device';
-import type { CityPreferenceStore } from '@/catalog/city-preference';
+import { restoreCityPreference, type CityPreferenceStore } from '@/catalog/city-preference';
 
 import { CatalogError } from './CatalogError';
 import { EventFilters, resetSelection } from './EventFilters';
@@ -94,16 +94,18 @@ export function DiscoveryScreen({
   const querySelection = useMemo(() => ({ ...selection, search: deferredSearch }), [deferredSearch, selection]);
   const answer = useEventQuery(querySelection);
   const [cityLoaded, setCityLoaded] = useState(false);
-  const savedCity = useRef<string | undefined>(undefined);
+  const savedCity = useRef<{ city: string; country: string } | undefined>(undefined);
   const selectedStatuses = selection.statuses ?? DEFAULT_EVENT_STATUSES;
+  const catalogVersion = state.status === 'ready' ? state.catalogVersion : undefined;
   const toggleStatus = useCallback(
     (status: EventStatus) => setSelection((current) => ({ ...current, statuses: toggled(current.statuses ?? DEFAULT_EVENT_STATUSES, status) })),
     [],
   );
 
   useEffect(() => {
+    if (state.status !== 'ready') return;
     let active = true;
-    void cityPreference.getCity().then((city) => {
+    void restoreCityPreference(cityPreference, catalog).then((city) => {
       if (active) {
         savedCity.current = city;
         setCityLoaded(true);
@@ -112,22 +114,26 @@ export function DiscoveryScreen({
     return () => {
       active = false;
     };
-  }, [cityPreference]);
+  }, [catalog, catalogVersion, cityPreference, state.status]);
 
   useEffect(() => {
     const city = savedCity.current;
     if (!cityLoaded || !city || !answer || selection.city) return;
-    if (answer.facets.cities.some(({ value }) => value === city)) {
-      setSelection((current) => ({ ...current, city }));
+    if (answer.facets.cities.some(({ value }) => value === city.city)) {
+      setSelection((current) => ({ ...current, country: city.country, city: city.city }));
     }
   }, [answer, cityLoaded, selection.city]);
 
   const changeSelection = useCallback(
     (next: Selection) => {
       setSelection(next);
-      if (next.city !== selection.city) void cityPreference.setCity(next.city);
+      const nextCity = next.city && next.country ? { city: next.city, country: next.country } : undefined;
+      const currentCity = selection.city && selection.country ? { city: selection.city, country: selection.country } : undefined;
+      if (nextCity?.city !== currentCity?.city || nextCity?.country !== currentCity?.country) {
+        void cityPreference.setCity(nextCity);
+      }
     },
-    [cityPreference, selection.city],
+    [cityPreference, selection.city, selection.country],
   );
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;

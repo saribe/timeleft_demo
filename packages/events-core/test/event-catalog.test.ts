@@ -96,6 +96,72 @@ describe('Event Catalog repository: browsing from the network', () => {
     assert.equal(catalog.lookup('no-longer-published'), undefined);
   });
 
+  test('derives selectable Country-qualified Cities and finds them by City or Country name', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'paris', zone: { id: 1, name: 'Le Marais', city: { name: 'Paris', country: { name: 'France' } } } },
+        { id: 'portugal', status: 'cancelled', zone: { id: 2, name: 'Baixa', city: { name: 'Porto', country: { name: 'Portugal' } } } },
+        { id: 'lisbon', zone: { id: 6, name: 'Alfama', city: { name: 'Lisbon', country: { name: 'Portugal' } } } },
+        { id: 'springfield-canada', zone: { id: 3, name: 'Downtown', city: { name: 'Springfield', country: { name: 'Canada' } } } },
+        { id: 'springfield-us', zone: { id: 4, name: 'Southside', city: { name: 'Springfield', country: { name: 'United States' } } } },
+        { id: 'springfield-us-past', date: '2023-01-01T10:00:00.000Z', zone: { id: 5, name: 'Northside', city: { name: 'Springfield', country: { name: 'United States' } } } },
+      ),
+    );
+
+    assert.deepEqual(catalog.cities(), [
+      { selection: { city: 'Lisbon', country: 'Portugal' }, eventCount: 1, flag: '🇵🇹', showCountry: false },
+      { selection: { city: 'Paris', country: 'France' }, eventCount: 1, flag: '🇫🇷', showCountry: false },
+      { selection: { city: 'Porto', country: 'Portugal' }, eventCount: 1, flag: '🇵🇹', showCountry: false },
+      { selection: { city: 'Springfield', country: 'Canada' }, eventCount: 1, flag: '🇨🇦', showCountry: true },
+      { selection: { city: 'Springfield', country: 'United States' }, eventCount: 2, flag: '🇺🇸', showCountry: true },
+    ]);
+    assert.deepEqual(
+      catalog.findCities('PORT', { city: 'Porto', country: 'Portugal' }).map(({ selection }) => selection),
+      [{ city: 'Porto', country: 'Portugal' }, { city: 'Lisbon', country: 'Portugal' }],
+    );
+    assert.deepEqual(
+      catalog.findCities('pari', { city: 'Paris', country: 'France' }).map(({ selection }) => selection),
+      [{ city: 'Paris', country: 'France' }],
+    );
+  });
+
+  test('folds accents, expands Country matches, de-duplicates matches, and pins the saved City', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'sao', zone: { id: 1, name: 'Centro', city: { name: 'São Paulo', country: { name: 'Brazil' } } } },
+        { id: 'rio', zone: { id: 2, name: 'Centro', city: { name: 'Rio de Janeiro', country: { name: 'Brazil' } } } },
+        { id: 'zurich', zone: { id: 3, name: 'Altstadt', city: { name: 'Zürich', country: { name: 'Switzerland' } } } },
+      ),
+    );
+
+    assert.deepEqual(
+      catalog.findCities('brazil').map(({ selection }) => selection),
+      [
+        { city: 'Rio de Janeiro', country: 'Brazil' },
+        { city: 'São Paulo', country: 'Brazil' },
+      ],
+    );
+    assert.deepEqual(
+      catalog.findCities('sao').map(({ selection }) => selection),
+      [{ city: 'São Paulo', country: 'Brazil' }],
+    );
+    assert.deepEqual(
+      catalog.findCities('zil', { city: 'Rio de Janeiro', country: 'Brazil' }).map(({ selection }) => selection),
+      [
+        { city: 'Rio de Janeiro', country: 'Brazil' },
+        { city: 'São Paulo', country: 'Brazil' },
+      ],
+    );
+    assert.deepEqual(
+      catalog.findCities('', { city: 'Zürich', country: 'Switzerland' }).map(({ selection }) => selection),
+      [
+        { city: 'Zürich', country: 'Switzerland' },
+        { city: 'Rio de Janeiro', country: 'Brazil' },
+        { city: 'São Paulo', country: 'Brazil' },
+      ],
+    );
+  });
+
   test('revalidates exactly once when an Event id is no longer in the Event Catalog', async () => {
     const body = payload({ id: 'published-event' });
     const { client, requests } = scriptedHttp(ok(body), ok(body));
