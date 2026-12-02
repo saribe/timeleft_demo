@@ -145,10 +145,20 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     }
   }
 
+  /** Times every ingestion strategy invocation, regardless of its runtime. */
+  async function ingest(body: string) {
+    const span = telemetry.tracer?.startSpan('events.ingestion', { 'events.body_bytes': body.length });
+    try {
+      return await ports.ingestion.run(body);
+    } finally {
+      span?.end();
+    }
+  }
+
   async function readCache() {
     try {
       const response = await ports.cacheStore.get(config.endpointUrl);
-      return response && { dataset: await ports.ingestion.run(response.body), response };
+      return response && { dataset: await ingest(response.body), response };
     } catch {
       return undefined;
     }
@@ -189,7 +199,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       if (response.status < 200 || response.status >= 300) {
         throw new Error(`The Event Catalog endpoint answered ${response.status}`);
       }
-      const dataset = await ports.ingestion.run(response.body);
+      const dataset = await ingest(response.body);
       if (current !== generation) return;
       await show(current, dataset, { body: response.body, headers: cachingHeaders(response.headers), storedAt: receivedAt });
     } catch (error) {

@@ -29,9 +29,20 @@ export type TelemetryMeter = {
   createCounter(name: string, options?: { readonly description?: string; readonly unit?: string }): TelemetryCounter;
 };
 
+/** The minimal span shape required to time an Ingestion Pipeline run. */
+export type TelemetrySpan = {
+  end(): void;
+};
+
+export type TelemetryTracer = {
+  startSpan(name: string, attributes?: TelemetryAttributes): TelemetrySpan;
+};
+
 export type Telemetry = {
   readonly logger: TelemetryLogger;
   readonly meter: TelemetryMeter;
+  /** Optional while hosts migrate to ingestion timing spans. */
+  readonly tracer?: TelemetryTracer;
 };
 
 type Console = { warn(...data: unknown[]): void; log(...data: unknown[]): void };
@@ -45,5 +56,6 @@ export function consoleTelemetry(console: Console = (globalThis as unknown as { 
       },
     },
     meter: { createCounter: () => ({ add() {} }) },
+    tracer: { startSpan: () => ({ end() {} }) },
   };
 }
