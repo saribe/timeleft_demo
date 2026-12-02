@@ -9,10 +9,13 @@ import {
   type EventView,
   type HttpClient,
 } from '../src/index.ts';
-import { ENDPOINT_URL, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
+import { emptyCache, ENDPOINT_URL, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
 
 function catalogWith(http: HttpClient) {
-  const catalog = createEventCatalog({ http, ingestion: inlineIngestion }, { endpointUrl: ENDPOINT_URL });
+  const catalog = createEventCatalog(
+    { http, ingestion: inlineIngestion, ...emptyCache() },
+    { endpointUrl: ENDPOINT_URL },
+  );
   const states: CatalogState['status'][] = [];
   catalog.subscribe(() => states.push(catalog.getState().status));
   return { catalog, states };

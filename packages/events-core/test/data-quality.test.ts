@@ -2,7 +2,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createEventCatalog, inlineIngestion, type CatalogState, type EventCatalog, type EventView } from '../src/index.ts';
-import { ENDPOINT_URL, ok, pinnedCatalogBody, recordingTelemetry, scriptedHttp } from './support/fakes.ts';
+import { emptyCache, ENDPOINT_URL, ok, pinnedCatalogBody, recordingTelemetry, scriptedHttp } from './support/fakes.ts';
 
 const SOHO = { id: 27, name: 'Soho', city: { id: 11, name: 'London', country: { id: 7, name: 'United Kingdom' } } };
 
@@ -156,7 +156,7 @@ describe('Event Catalog repository: Data Quality Issues in the real catalog', ()
   test('keeps 1192 Events, drops 8, and exposes the Data Quality Issue counts in its state', async () => {
     const { state } = await readyCatalog(pinnedCatalogBody());
 
-    assert.deepEqual(state, {
+    assert.partialDeepStrictEqual(state, {
       status: 'ready',
       eventCount: 1192,
       dataQualityIssues: {
@@ -234,7 +234,7 @@ async function readyCatalog(body: string) {
   const { client } = scriptedHttp(ok(body));
   const telemetry = recordingTelemetry();
   const catalog = createEventCatalog(
-    { http: client, ingestion: inlineIngestion, telemetry },
+    { http: client, ingestion: inlineIngestion, telemetry, ...emptyCache() },
     { endpointUrl: ENDPOINT_URL },
   );
   const done = new Promise<CatalogState>((resolve) => {

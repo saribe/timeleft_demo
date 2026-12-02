@@ -11,7 +11,7 @@ import {
   type TelemetryAttributes,
   type TelemetryLogRecord,
 } from '../src/index.ts';
-import { ENDPOINT_URL, ok, scriptedHttp } from './support/fakes.ts';
+import { emptyCache, ENDPOINT_URL, ok, scriptedHttp } from './support/fakes.ts';
 import type { Attributes, Logger, LogRecord, Meter } from './support/opentelemetry-shape.d.ts';
 
 describe('Telemetry port', () => {
@@ -58,7 +58,7 @@ describe('Telemetry port', () => {
     ]);
     const { client } = scriptedHttp(ok(body));
     const catalog = createEventCatalog(
-      { http: client, ingestion: inlineIngestion, telemetry: consoleTelemetry(console) },
+      { http: client, ingestion: inlineIngestion, telemetry: consoleTelemetry(console), ...emptyCache() },
       { endpointUrl: ENDPOINT_URL },
     );
 

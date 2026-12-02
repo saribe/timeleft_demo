@@ -1,7 +1,8 @@
 import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
 import { eventView, type EventView } from './event-view.ts';
+import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
+import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { consoleTelemetry } from './telemetry.ts';
-import type { EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { runQuery, type QueryResult } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
@@ -13,13 +14,20 @@ export type CatalogState =
       readonly eventCount: number;
       /** How many records the latest ingestion repaired or dropped, per kind. */
       readonly dataQualityIssues: DataQualityIssueCounts;
+      /** Changes only when a different Event Catalog is shown, so a 304 leaves query results valid. */
+      readonly catalogVersion: number;
+      /** When the shown Event Catalog was last fetched or confirmed unchanged by the server. */
+      readonly lastUpdatedAt: number;
+      readonly revalidating: boolean;
+      /** The latest revalidation got no response, so the shown Event Catalog may be out of date. */
+      readonly offline: boolean;
     }
   | { readonly status: 'error'; readonly message: string };
 
 export type EventCatalog = {
   start(): void;
   stop(): void;
-  /** Re-fetches the Event Catalog; does nothing while a fetch is in flight. */
+  /** Revalidates now, conditionally, ignoring the freshness deadline; does nothing while a sync is in flight. */
   refresh(): void;
   getState(): CatalogState;
   /** Called after every state change; read the new state with `getState`. */
@@ -31,53 +39,159 @@ export type EventCatalog = {
 
 const NO_EVENTS: QueryResult = { indexes: new Int32Array(0) };
 
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalogConfig): EventCatalog {
+  const fallbackTtlMs = config.fallbackTtlMs ?? 10 * 60_000;
   const telemetry = ports.telemetry ?? consoleTelemetry();
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
-  let dataset: ShapedDataset | undefined;
+  /** The shown Event Catalog and the response it came from; both set, or neither. */
+  let shown: { dataset: ShapedDataset; response: CachedResponse; version: number } | undefined;
+  let versions = 0;
 
   function setState(next: CatalogState) {
     state = next;
     for (const listener of [...listeners]) listener();
   }
 
+  /** Makes `dataset` the shown Event Catalog; a newly ingested one gets a new version and reports its issues. */
+  function display(dataset: ShapedDataset, response: CachedResponse) {
+    if (shown && dataset === shown.dataset) {
+      shown = { ...shown, response };
+      return;
+    }
+    shown = { dataset, response, version: ++versions };
+    reportIssues(telemetry, dataset.dataQualityIssues);
+  }
+
+  function readyState(revalidating: boolean, offline: boolean): CatalogState {
+    if (!shown) throw new Error('No Event Catalog to show');
+    const { dataset, response, version } = shown;
+    return {
+      status: 'ready',
+      eventCount: dataset.count,
+      dataQualityIssues: countIssues(dataset.dataQualityIssues),
+      catalogVersion: version,
+      lastUpdatedAt: response.storedAt,
+      revalidating,
+      offline,
+    };
+  }
+
   let generation = 0;
   let inFlight = false;
 
-  async function load() {
+  /** Runs one sync at a time; triggers while one is in flight are dropped. */
+  async function exclusive(sync: (current: number) => Promise<void>) {
     if (inFlight) return;
     inFlight = true;
     const current = generation;
-    setState({ status: 'loading' });
     try {
-      const response = await ports.http.request({ url: config.endpointUrl, headers: {} });
-      if (response.status < 200 || response.status >= 300) {
-        throw new Error(`The Event Catalog endpoint answered ${response.status}`);
-      }
-      const next = await ports.ingestion.run(response.body);
-      if (current !== generation) return;
-      dataset = next;
-      reportIssues(telemetry, next.dataQualityIssues);
-      setState({ status: 'ready', eventCount: next.count, dataQualityIssues: countIssues(next.dataQualityIssues) });
-    } catch (error) {
-      if (current !== generation) return;
-      setState({ status: 'error', message: error instanceof Error ? error.message : String(error) });
+      await sync(current);
     } finally {
       if (current === generation) inFlight = false;
     }
   }
 
+  /** Ends the sync before announcing its outcome, so a listener can trigger the next one. */
+  function settle(current: number, next: CatalogState) {
+    if (current !== generation) return;
+    inFlight = false;
+    setState(next);
+  }
+
+  async function persist(response: CachedResponse) {
+    try {
+      await ports.cacheStore.put(config.endpointUrl, response);
+    } catch {
+      // The cache only speeds up the next launch; the Events on screen are unaffected.
+    }
+  }
+
+  async function readCache() {
+    try {
+      const response = await ports.cacheStore.get(config.endpointUrl);
+      return response && { dataset: await ports.ingestion.run(response.body), response };
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function show(current: number, dataset: ShapedDataset, response: CachedResponse) {
+    await persist(response);
+    if (current !== generation) return;
+    display(dataset, response);
+    settle(current, readyState(false, false));
+  }
+
+  function fail(current: number, error: unknown, offline: boolean) {
+    settle(current, shown ? readyState(false, offline) : { status: 'error', message: describe(error) });
+  }
+
+  async function revalidate(current: number) {
+    const previous = shown?.response;
+    let response;
+    try {
+      response = await ports.http.request({
+        url: config.endpointUrl,
+        headers: previous ? validatorsOf(previous.headers) : {},
+      });
+    } catch (error) {
+      fail(current, error, true);
+      return;
+    }
+    if (current !== generation) return;
+    const receivedAt = ports.clock.now();
+    try {
+      if (response.status === 304 && shown && previous) {
+        const headers = { ...previous.headers, ...cachingHeaders(response.headers) };
+        await show(current, shown.dataset, { body: previous.body, headers, storedAt: receivedAt });
+        return;
+      }
+      if (response.status < 200 || response.status >= 300) {
+        throw new Error(`The Event Catalog endpoint answered ${response.status}`);
+      }
+      const dataset = await ports.ingestion.run(response.body);
+      if (current !== generation) return;
+      await show(current, dataset, { body: response.body, headers: cachingHeaders(response.headers), storedAt: receivedAt });
+    } catch (error) {
+      fail(current, error, false);
+    }
+  }
+
+  async function startFromCache(current: number) {
+    setState({ status: 'loading' });
+    const cached = await readCache();
+    if (current !== generation) return;
+    if (cached) {
+      display(cached.dataset, cached.response);
+      if (ports.clock.now() < freshUntil(cached.response, fallbackTtlMs)) {
+        settle(current, readyState(false, false));
+        return;
+      }
+      setState(readyState(true, false));
+    }
+    await revalidate(current);
+  }
+
+  async function revalidateNow(current: number) {
+    setState(state.status === 'ready' ? readyState(true, state.offline) : { status: 'loading' });
+    await revalidate(current);
+  }
+
   return {
     start() {
-      void load();
+      void exclusive(startFromCache);
     },
     stop() {
       generation++;
       inFlight = false;
     },
     refresh() {
-      void load();
+      void exclusive(revalidateNow);
     },
     getState: () => state,
     subscribe(listener) {
@@ -85,11 +199,11 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       return () => listeners.delete(listener);
     },
     async query() {
-      return dataset ? runQuery(dataset) : NO_EVENTS;
+      return shown ? runQuery(shown.dataset) : NO_EVENTS;
     },
     event(index) {
-      if (!dataset) throw new RangeError('The Event Catalog is not ready');
-      return eventView(dataset, index);
+      if (!shown) throw new RangeError('The Event Catalog is not ready');
+      return eventView(shown.dataset, index);
     },
   };
 }
