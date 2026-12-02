@@ -1,4 +1,5 @@
 import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
+import { cityCatalog, findCities, type CityCatalogEntry, type CitySelection } from './city-catalog.ts';
 import { nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
 import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
@@ -46,6 +47,10 @@ export type EventCatalog = {
   event(index: number): EventView;
   /** The currently published Event with this id, including ones excluded from the active Selection. */
   lookup(id: string): EventView | undefined;
+  /** Every selectable Country-qualified City represented in the Event Catalog. */
+  cities(): readonly CityCatalogEntry[];
+  /** Finds Cities by City or Country name, keeping a matching saved City first. */
+  findCities(search?: string, pinned?: CitySelection): readonly CityCatalogEntry[];
 };
 
 /** Platform timers overflow past a signed 32-bit delay. */
@@ -304,6 +309,12 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
         void exclusive(revalidateNow);
       }
       return undefined;
+    },
+    cities() {
+      return shown ? cityCatalog(shown.dataset) : [];
+    },
+    findCities(search, pinned) {
+      return shown ? findCities(cityCatalog(shown.dataset), search, pinned) : [];
     },
   };
 }
