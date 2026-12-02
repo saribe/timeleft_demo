@@ -13,3 +13,18 @@ export type {
   IngestionStrategy,
 } from './ports.ts';
 export type { ShapedDataset } from './shaped-dataset.ts';
+export {
+  DATA_QUALITY_ISSUE_KINDS,
+  type DataQualityIssue,
+  type DataQualityIssueCounts,
+  type DataQualityIssueKind,
+} from './data-quality.ts';
+export {
+  consoleTelemetry,
+  type Telemetry,
+  type TelemetryAttributes,
+  type TelemetryCounter,
+  type TelemetryLogger,
+  type TelemetryLogRecord,
+  type TelemetryMeter,
+} from './telemetry.ts';

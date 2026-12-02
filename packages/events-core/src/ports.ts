@@ -1,4 +1,5 @@
 import type { ShapedDataset } from './shaped-dataset.ts';
+import type { Telemetry } from './telemetry.ts';
 
 /** Header names are lowercase. */
 export type HttpHeaders = Readonly<Record<string, string>>;
@@ -27,6 +28,8 @@ export type IngestionStrategy = {
 export type EventCatalogPorts = {
   readonly http: HttpClient;
   readonly ingestion: IngestionStrategy;
+  /** Defaults to `consoleTelemetry()`. */
+  readonly telemetry?: Telemetry;
 };
 
 export type EventCatalogConfig = {
