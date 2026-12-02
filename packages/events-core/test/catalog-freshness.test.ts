@@ -11,7 +11,14 @@ import {
   type HttpHeaders,
   type HttpResponse,
 } from '../src/index.ts';
-import { countingIngestion, ENDPOINT_URL, fakeClock, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
+import {
+  countingIngestion,
+  ENDPOINT_URL,
+  fakeClock,
+  pinnedCatalogBody,
+  recordingTelemetry,
+  scriptedHttp,
+} from './support/fakes.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -47,13 +54,14 @@ function notModified(at: number, age = 0): HttpResponse {
 
 function launch(http: HttpClient, cacheStore: CacheStore, clock: { now(): number }) {
   const ingestion = countingIngestion();
+  const telemetry = recordingTelemetry();
   const catalog = createEventCatalog(
-    { http, ingestion: ingestion.strategy, cacheStore, clock },
+    { http, ingestion: ingestion.strategy, cacheStore, clock, telemetry },
     { endpointUrl: ENDPOINT_URL, fallbackTtlMs: FALLBACK_TTL },
   );
   const states: CatalogState[] = [];
   catalog.subscribe(() => states.push(catalog.getState()));
-  return { catalog, states, ingestion };
+  return { catalog, states, ingestion, telemetry };
 }
 
 /** Resolves once the repository is ready or failed, with no revalidation in flight. */
@@ -364,6 +372,24 @@ describe('Event Catalog repository: pull to refresh', () => {
 
     assert.equal(afterNotModified, first);
     assert.notEqual(afterNewBody, first);
+  });
+
+  test('a 304 reports no Data Quality Issues again, and a new body reports its own', async () => {
+    const clock = fakeClock(FIRST_LAUNCH);
+    const http = scriptedHttp(
+      cdnOk(pinnedCatalogBody(), FIRST_LAUNCH),
+      notModified(FIRST_LAUNCH),
+      cdnOk(payload({ id: 'evt_a' }, { id: 'evt_a' }), FIRST_LAUNCH),
+    );
+    const { catalog, telemetry } = launch(http.client, createMemoryCacheStore(), clock);
+    await started(catalog);
+    const reportedOnLaunch = telemetry.logs.length;
+
+    await refreshed(catalog);
+    assert.equal(telemetry.logs.length, reportedOnLaunch);
+
+    await refreshed(catalog);
+    assert.equal(telemetry.logs.length, reportedOnLaunch + 1);
   });
 
   test('a refresh while one is in flight sends no second request', async () => {

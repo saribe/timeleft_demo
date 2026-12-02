@@ -3,18 +3,17 @@ import assert from 'node:assert/strict';
 
 import {
   createEventCatalog,
-  createMemoryCacheStore,
   inlineIngestion,
   type CatalogState,
   type EventCatalog,
   type EventView,
   type HttpClient,
 } from '../src/index.ts';
-import { ENDPOINT_URL, fakeClock, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
+import { emptyCache, ENDPOINT_URL, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
 
 function catalogWith(http: HttpClient) {
   const catalog = createEventCatalog(
-    { http, ingestion: inlineIngestion, cacheStore: createMemoryCacheStore(), clock: fakeClock(Date.UTC(2026, 11, 2, 15)) },
+    { http, ingestion: inlineIngestion, ...emptyCache() },
     { endpointUrl: ENDPOINT_URL },
   );
   const states: CatalogState['status'][] = [];

@@ -1,6 +1,8 @@
+import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
 import { eventView, type EventView } from './event-view.ts';
 import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
+import { consoleTelemetry } from './telemetry.ts';
 import { runQuery, type QueryResult } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
@@ -10,6 +12,8 @@ export type CatalogState =
   | {
       readonly status: 'ready';
       readonly eventCount: number;
+      /** How many records the latest ingestion repaired or dropped, per kind. */
+      readonly dataQualityIssues: DataQualityIssueCounts;
       /** Changes only when a different Event Catalog is shown, so a 304 leaves query results valid. */
       readonly catalogVersion: number;
       /** When the shown Event Catalog was last fetched or confirmed unchanged by the server. */
@@ -41,6 +45,7 @@ function describe(error: unknown): string {
 
 export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalogConfig): EventCatalog {
   const fallbackTtlMs = config.fallbackTtlMs ?? 10 * 60_000;
+  const telemetry = ports.telemetry ?? consoleTelemetry();
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
   /** The shown Event Catalog and the response it came from; both set, or neither. */
@@ -52,12 +57,23 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     for (const listener of [...listeners]) listener();
   }
 
+  /** Makes `dataset` the shown Event Catalog; a newly ingested one gets a new version and reports its issues. */
+  function display(dataset: ShapedDataset, response: CachedResponse) {
+    if (shown && dataset === shown.dataset) {
+      shown = { ...shown, response };
+      return;
+    }
+    shown = { dataset, response, version: ++versions };
+    reportIssues(telemetry, dataset.dataQualityIssues);
+  }
+
   function readyState(revalidating: boolean, offline: boolean): CatalogState {
     if (!shown) throw new Error('No Event Catalog to show');
     const { dataset, response, version } = shown;
     return {
       status: 'ready',
       eventCount: dataset.count,
+      dataQualityIssues: countIssues(dataset.dataQualityIssues),
       catalogVersion: version,
       lastUpdatedAt: response.storedAt,
       revalidating,
@@ -107,7 +123,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   async function show(current: number, dataset: ShapedDataset, response: CachedResponse) {
     await persist(response);
     if (current !== generation) return;
-    shown = { dataset, response, version: dataset === shown?.dataset ? shown.version : ++versions };
+    display(dataset, response);
     settle(current, readyState(false, false));
   }
 
@@ -151,7 +167,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     const cached = await readCache();
     if (current !== generation) return;
     if (cached) {
-      shown = { ...cached, version: ++versions };
+      display(cached.dataset, cached.response);
       if (ports.clock.now() < freshUntil(cached.response, fallbackTtlMs)) {
         settle(current, readyState(false, false));
         return;

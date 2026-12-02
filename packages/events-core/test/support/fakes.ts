@@ -2,11 +2,15 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import {
+  createMemoryCacheStore,
   inlineIngestion,
   type HttpClient,
   type HttpRequest,
   type HttpResponse,
   type IngestionStrategy,
+  type Telemetry,
+  type TelemetryAttributes,
+  type TelemetryLogRecord,
 } from '../../src/index.ts';
 
 export const ENDPOINT_URL = 'https://cdn.example.test/mobile-events.json';
@@ -53,6 +57,11 @@ export function fakeClock(start: number) {
   };
 }
 
+/** The cache store and clock ports for a first launch: nothing cached, time fixed at 2 Dec 2026 15:00 UTC. */
+export function emptyCache() {
+  return { cacheStore: createMemoryCacheStore(), clock: fakeClock(Date.UTC(2026, 11, 2, 15)) };
+}
+
 /** An ingestion strategy that runs inline and counts how often the Ingestion Pipeline ran. */
 export function countingIngestion() {
   const counter = {
@@ -65,6 +74,21 @@ export function countingIngestion() {
     } satisfies IngestionStrategy,
   };
   return counter;
+}
+
+/** Telemetry that records every log record and counter increment, for assertions. */
+export function recordingTelemetry() {
+  const logs: TelemetryLogRecord[] = [];
+  const counts: { counter: string; value: number; attributes?: TelemetryAttributes }[] = [];
+  const telemetry: Telemetry = {
+    logger: { emit: (record) => void logs.push(record) },
+    meter: {
+      createCounter: (counter) => ({
+        add: (value, attributes) => void counts.push(attributes ? { counter, value, attributes } : { counter, value }),
+      }),
+    },
+  };
+  return Object.assign(telemetry, { logs, counts });
 }
 
 /** An HTTP client whose single response is held until the test releases it. */
