@@ -5,6 +5,7 @@ import {
   createEventCatalog,
   inlineIngestion,
   type CatalogState,
+  type DeviceCalendar,
   type EventCatalog,
   type EventView,
   type HttpClient,
@@ -14,9 +15,9 @@ import { emptyCache, ENDPOINT_URL, fakeClock, heldHttp, ok, pinnedCatalogBody, s
 /** Before the catalog's first Start Time, so every Event that isn't Cancelled is Upcoming. */
 const BEFORE_THE_CATALOG = Date.UTC(2024, 0, 1);
 
-function catalogWith(http: HttpClient, now = BEFORE_THE_CATALOG) {
+function catalogWith(http: HttpClient, now = BEFORE_THE_CATALOG, calendar?: DeviceCalendar) {
   const catalog = createEventCatalog(
-    { http, ingestion: inlineIngestion, ...emptyCache(), clock: fakeClock(now) },
+    { http, ingestion: inlineIngestion, ...emptyCache(), clock: fakeClock(now), calendar },
     { endpointUrl: ENDPOINT_URL },
   );
   const states: CatalogState['status'][] = [];
@@ -226,6 +227,81 @@ describe('Event Catalog repository: browsing from the network', () => {
 });
 
 describe('Event Catalog repository: name search', () => {
+  test('limits discovery to the selected City and keeps City-wide Event Type facet counts stable', async () => {
+    const { catalog } = await readyCatalogAt(
+      payload(
+        { id: 'london-dinner', type: 'dinner', date: '2027-03-01T20:00:00.000Z' },
+        { id: 'london-brunch', type: 'brunch', date: '2027-03-02T20:00:00.000Z' },
+        { id: 'london-past', type: 'drink', date: '2027-02-20T20:00:00.000Z' },
+        {
+          id: 'paris-dinner',
+          type: 'dinner',
+          date: '2027-03-01T21:00:00.000Z',
+          zone: { id: 28, name: 'Le Marais', city: { id: 12, name: 'Paris', country: { id: 8, name: 'France' } } },
+        },
+      ),
+      Date.UTC(2027, 2, 1, 9),
+    );
+
+    const result = await catalog.query({
+      city: { city: 'London', country: 'United Kingdom' },
+      types: ['dinner'],
+      search: 'dinner',
+    });
+
+    assert.deepEqual(Array.from(result.indexes, (index) => catalog.event(index).id), ['london-dinner']);
+    assert.deepEqual(result.facets.types, [
+      { value: 'brunch', count: 1 },
+      { value: 'dinner', count: 1 },
+    ]);
+  });
+
+  test('returns the rolling Upcoming Happening Soon rail and non-empty time groups for a selected City', async () => {
+    const now = Date.UTC(2027, 2, 1, 9);
+    const { catalog } = await readyCatalogAt(
+      payload(
+        { id: 'live', type: 'dinner', date: '2027-03-01T08:00:00.000Z' },
+        { id: 'soon', type: 'dinner', date: '2027-03-04T08:59:59.999Z' },
+        { id: 'at-boundary', type: 'dinner', date: '2027-03-04T09:00:00.000Z' },
+        { id: 'next-week', type: 'dinner', date: '2027-03-08T20:00:00.000Z' },
+        {
+          id: 'paris-soon',
+          type: 'dinner',
+          date: '2027-03-02T20:00:00.000Z',
+          zone: { id: 28, name: 'Le Marais', city: { id: 12, name: 'Paris', country: { id: 8, name: 'France' } } },
+        },
+      ),
+      now,
+    );
+
+    const result = await catalog.query({ city: { city: 'London', country: 'United Kingdom' } });
+
+    assert.deepEqual(Array.from(result.happeningSoon, (index) => catalog.event(index).id), ['soon']);
+    assert.deepEqual(
+      result.groups.map(({ title, indexes }) => ({ title, ids: Array.from(indexes, (index) => catalog.event(index).id) })),
+      [
+        { title: 'Today', ids: ['live'] },
+        { title: 'This week', ids: ['soon', 'at-boundary'] },
+        { title: 'Next week', ids: ['next-week'] },
+      ],
+    );
+  });
+
+  test('groups with the injected device time zone and locale week convention', async () => {
+    const { catalog } = await readyCatalogAt(
+      payload({ id: 'sunday-evening', date: '2027-03-07T22:30:00.000Z' }),
+      Date.UTC(2027, 2, 1, 8),
+      { timeZone: 'Europe/Berlin', locale: 'en-US' },
+    );
+
+    const result = await catalog.query({ city: { city: 'London', country: 'United Kingdom' } });
+
+    assert.deepEqual(
+      result.groups.map(({ title, indexes }) => ({ title, ids: Array.from(indexes, (index) => catalog.event(index).id) })),
+      [{ title: 'Next week', ids: ['sunday-evening'] }],
+    );
+  });
+
   test('matches Event Type and Location names regardless of case, accents or small typos, ANDs words, and combines with filters', async () => {
     const { catalog } = await readyCatalog(
       payload(
@@ -445,9 +521,9 @@ async function readyCatalog(body: string) {
   return readyCatalogAt(body, BEFORE_THE_CATALOG);
 }
 
-async function readyCatalogAt(body: string, now: number) {
+async function readyCatalogAt(body: string, now: number, calendar?: DeviceCalendar) {
   const { client, requests } = scriptedHttp(ok(body));
-  const { catalog, states } = catalogWith(client, now);
+  const { catalog, states } = catalogWith(client, now, calendar);
   const done = settled(catalog);
   catalog.start();
   assert.equal((await done).status, 'ready');

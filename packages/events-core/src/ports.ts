@@ -48,6 +48,12 @@ export type Clock = {
   setTimeout(callback: () => void, delayMs: number): () => void;
 };
 
+/** Device calendar settings used for relative Event grouping. */
+export type DeviceCalendar = {
+  readonly locale?: string;
+  readonly timeZone?: string;
+};
+
 /** Schedules deferred work without assuming a particular JavaScript runtime. */
 export type IdleScheduler = {
   /** Runs after the platform is idle; returns a cancellation function. */
@@ -69,6 +75,8 @@ export type EventCatalogPorts = {
   readonly ingestion: IngestionStrategy;
   readonly cacheStore: CacheStore;
   readonly clock: Clock;
+  /** Defaults to the runtime's locale and time zone. */
+  readonly calendar?: DeviceCalendar;
   /** Enables foreground-only automatic synchronization when paired with `idleScheduler`. */
   readonly lifecycle?: Lifecycle;
   readonly idleScheduler?: IdleScheduler;
