@@ -10,9 +10,17 @@ import { EventTypeTile } from './EventTypeTile';
 import { formatStartTime } from './format';
 
 /** Each row reads its Event view by index, so the list holds only indexes. */
-export const EventRow = memo(function EventRow({ index, onPress }: { index: number; onPress?: (id: string) => void }) {
+export const EventRow = memo(function EventRow({
+  index,
+  showCity = false,
+  onPress,
+}: {
+  index: number;
+  showCity?: boolean;
+  onPress?: (id: string) => void;
+}) {
   const event = useEventView(index);
-  return <EventRowContent event={event} onPress={onPress ? () => onPress(event.id) : undefined} />;
+  return <EventRowContent event={event} showCity={showCity} onPress={onPress ? () => onPress(event.id) : undefined} />;
 });
 
 function availability({ full, spotsLeft }: EventView): { label: string; className: string } {
@@ -33,7 +41,7 @@ function StatusBadge({ status }: { status: EventView['status'] }) {
   );
 }
 
-function EventRowContent({ event, onPress }: { event: EventView; onPress?: () => void }) {
+function EventRowContent({ event, showCity, onPress }: { event: EventView; showCity: boolean; onPress?: () => void }) {
   const spots = availability(event);
   const cancelled = event.status === 'cancelled';
   return (
@@ -59,6 +67,11 @@ function EventRowContent({ event, onPress }: { event: EventView; onPress?: () =>
         <Text numberOfLines={1} className="type-body text-content-secondary">
           {event.zone}
         </Text>
+        {showCity ? (
+          <Text numberOfLines={1} className="type-body text-content-secondary">
+            {event.city}
+          </Text>
+        ) : null}
       </View>
       {cancelled ? null : (
         <View className="items-end">

@@ -11,14 +11,16 @@ function DiscoveryWith({
   catalog,
   statuses,
   search,
+  city,
 }: {
   catalog: EventCatalog;
   statuses?: readonly EventStatus[];
   search?: string;
+  city?: string;
 }) {
   return (
     <CatalogProvider catalog={catalog}>
-      <DiscoveryScreen initialStatuses={statuses} initialSearch={search} />
+      <DiscoveryScreen initialStatuses={statuses} initialSearch={search} initialCity={city} />
     </CatalogProvider>
   );
 }
@@ -33,6 +35,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const EventList: Story = { args: { catalog: readyCatalog(browseEvents) } };
+export const SectionedListAllCities: Story = { args: { catalog: readyCatalog(browseEvents) } };
+export const SectionedListSingleCity: Story = { args: { catalog: readyCatalog(browseEvents), city: 'London' } };
 export const Empty: Story = { args: { catalog: readyCatalog([]) } };
 export const TypingSearch: Story = { args: { catalog: readyCatalog(browseEvents), search: 'dinn' } };
 export const NoSearchResults: Story = { args: { catalog: readyCatalog(browseEvents), search: 'concert' } };

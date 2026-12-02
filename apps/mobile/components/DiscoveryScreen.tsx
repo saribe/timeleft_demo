@@ -14,21 +14,39 @@ import { EventListSkeleton } from './EventListSkeleton';
 import { EventRow } from './EventRow';
 import { LastUpdated } from './LastUpdated';
 import { StatusSummary } from './StatusSummary';
+import { groupEventIndexes } from './time-sections';
 
 type ReadyState = Extract<CatalogState, { status: 'ready' }>;
+type ListItem = { readonly kind: 'heading'; readonly title: string } | { readonly kind: 'event'; readonly index: number };
 
-function EventList({ indexes, state }: { indexes: readonly number[]; state: ReadyState }) {
+function EventList({ indexes, state, showCity }: { indexes: readonly number[]; state: ReadyState; showCity: boolean }) {
   const catalog = useCatalog();
   const router = useRouter();
-  const keyOf = useCallback((index: number) => catalog.event(index).id, [catalog]);
+  const items = useMemo(
+    () =>
+      groupEventIndexes(indexes, (index) => catalog.event(index)).flatMap(({ title, indexes: sectionIndexes }) => [
+        { kind: 'heading' as const, title },
+        ...sectionIndexes.map((index) => ({ kind: 'event' as const, index })),
+      ]),
+    [catalog, indexes],
+  );
+  const keyOf = useCallback(
+    (item: ListItem) => (item.kind === 'heading' ? `heading-${item.title}` : catalog.event(item.index).id),
+    [catalog],
+  );
   const openDetails = useCallback((id: string) => router.push({ pathname: '/events/[id]', params: { id } }), [router]);
   const renderRow = useCallback(
-    ({ item }: { item: number }) => (
-      <View className="px-screen-x pb-xs">
-        <EventRow index={item} onPress={openDetails} />
-      </View>
-    ),
-    [openDetails],
+    ({ item }: { item: ListItem }) =>
+      item.kind === 'heading' ? (
+        <Text accessibilityRole="header" className="type-title-section px-screen-x pb-xs pt-md text-content">
+          {item.title}
+        </Text>
+      ) : (
+        <View className="px-screen-x pb-xs">
+          <EventRow index={item.index} showCity={showCity} onPress={openDetails} />
+        </View>
+      ),
+    [openDetails, showCity],
   );
 
   // Only a pull shows the spinner; background revalidations stay quiet.
@@ -41,7 +59,7 @@ function EventList({ indexes, state }: { indexes: readonly number[]; state: Read
 
   return (
     <FlashList
-      data={indexes}
+      data={items}
       renderItem={renderRow}
       keyExtractor={keyOf}
       refreshing={pulled && state.revalidating}
@@ -60,17 +78,19 @@ function toggled(statuses: readonly EventStatus[], status: EventStatus): readonl
 export function DiscoveryScreen({
   initialStatuses = DEFAULT_EVENT_STATUSES,
   initialSearch = '',
+  initialCity,
   cityPreference = deviceCityPreference,
 }: {
   initialStatuses?: readonly EventStatus[];
   initialSearch?: string;
+  initialCity?: string;
   cityPreference?: CityPreferenceStore;
 }) {
   const catalog = useCatalog();
   const state = useCatalogState();
   const [search, setSearch] = useState(initialSearch);
   const deferredSearch = useDeferredValue(search);
-  const [selection, setSelection] = useState<Selection>({ statuses: initialStatuses, dateWindow: 'any', sort: 'soonest' });
+  const [selection, setSelection] = useState<Selection>({ statuses: initialStatuses, city: initialCity, dateWindow: 'any', sort: 'soonest' });
   const querySelection = useMemo(() => ({ ...selection, search: deferredSearch }), [deferredSearch, selection]);
   const answer = useEventQuery(querySelection);
   const [cityLoaded, setCityLoaded] = useState(false);
@@ -140,7 +160,7 @@ export function DiscoveryScreen({
           </Pressable>
         </View>
       ) : (
-        <EventList indexes={answer.indexes} state={state} />
+        <EventList indexes={answer.indexes} state={state} showCity={!selection.city} />
       )}
     </View>
   );
