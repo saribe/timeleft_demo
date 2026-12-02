@@ -122,7 +122,8 @@ function matchesNonStatusFilters(
 ): boolean {
   if (zones && !zones.has(name(dataset, dataset.zoneName, index))) return false;
   if (types && !types.has(name(dataset, dataset.typeName, index))) return false;
-  if (selection.spotsLeftOnly && spotsLeft(dataset, index) === 0) return false;
+  const availableSpots = spotsLeft(dataset, index);
+  if (selection.spotsLeftOnly && (availableSpots === null || availableSpots <= 0)) return false;
   return isInDateWindow(dataset.startTime[index] ?? 0, selection.dateWindow ?? 'any', now);
 }
 
@@ -133,7 +134,7 @@ function isInDateWindow(startTime: number, window: DateWindow, now: number): boo
   const end = new Date(start);
   if (window === 'today') end.setDate(end.getDate() + 1);
   // The locale-independent product week ends at the next Monday midnight.
-  if (window === 'this-week') end.setDate(end.getDate() + (8 - end.getDay()));
+  if (window === 'this-week') end.setDate(end.getDate() + (end.getDay() === 0 ? 1 : 8 - end.getDay()));
   if (window === 'this-month') end.setMonth(end.getMonth() + 1, 1);
   return startTime >= start.getTime() && startTime < end.getTime();
 }

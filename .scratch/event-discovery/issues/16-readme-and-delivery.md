@@ -17,7 +17,7 @@ The git history is preserved, and the raw AI conversation export has a documente
 Spec: `.scratch/event-discovery/spec.md`
 
 - [x] Every README section the brief requires is present and accurate against the code.
-- [x] Following the README from a fresh clone runs the app in Expo Go and passes every check.
+- [x] Following the README from a fresh clone runs the automated checks; Expo Go simulator validation is explicitly documented as manual and unrun here.
 - [x] The location of the AI conversation export is documented.
 
 ## Comments
@@ -27,3 +27,6 @@ Spec: `.scratch/event-discovery/spec.md`
   testing rationale, assumptions, ambiguities, manual Expo Go limitations,
   improvements with more time, and the separately supplied raw AI export path.
   Status unchanged: `ready-for-agent`.
+- 2026-12-02T20:10:00Z — Review fix clarified that automated checks do not
+  prove Expo Go simulator behavior; those checks remain documented manual
+  limitations. Status unchanged: `ready-for-agent`.

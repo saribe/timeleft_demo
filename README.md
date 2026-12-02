@@ -39,13 +39,13 @@ Lint fails if a component or screen names a font family or a raw colour.
 
 ## Checks
 
-One command runs typecheck, lint, the tests and the visual regression tests:
+One command runs the automated typecheck, lint, tests, benchmark and visual regression tests:
 
 ```sh
 pnpm check
 ```
 
-It fails on any screenshot diff or performance regression. The individual steps are `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:visual` and `pnpm bench`.
+It fails on any screenshot diff or performance regression. The individual automated steps are `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:visual` and `pnpm bench`.
 
 ### Performance guard (ADR-0017)
 
@@ -151,11 +151,11 @@ portability proofs, not additional shipped app targets
   universal links, booking, authentication, payments, localization and dark
   mode are out of scope.
 
-Automated checks cannot prove simulator-only behavior. Manually verify the
-Expo Go smoke checklist, scrolling on a low-end simulator, the warm/cold
-Shared Event Link flow, foreground reconnect/refresh and native visual
-differences. The details CTA is intentionally disabled as “Booking coming
-soon”.
+The automated checks above do not run Expo Go or simulator/manual validation.
+Those remain manual limitations: verify the Expo Go smoke checklist, scrolling
+on a low-end simulator, the warm/cold Shared Event Link flow, foreground
+reconnect/refresh and native visual differences. The details CTA is
+intentionally disabled as “Booking coming soon”.
 
 ## Improvements with more time
 
