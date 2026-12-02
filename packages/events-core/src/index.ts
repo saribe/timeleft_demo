@@ -4,6 +4,7 @@ export { createEventCatalog, type CatalogState, type EventCatalog } from './even
 export { createManualLifecycle } from './sync-scheduler.ts';
 export type { EventView } from './event-view.ts';
 export { inlineIngestion } from './ingestion/inline.ts';
+export { ingest } from './ingestion/ingest.ts';
 export type { QueryResult, Selection, StatusSummary } from './query.ts';
 export type {
   CachedResponse,
@@ -35,4 +36,6 @@ export {
   type TelemetryLogger,
   type TelemetryLogRecord,
   type TelemetryMeter,
+  type TelemetrySpan,
+  type TelemetryTracer,
 } from './telemetry.ts';

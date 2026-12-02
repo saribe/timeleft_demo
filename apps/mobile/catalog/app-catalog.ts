@@ -1,8 +1,9 @@
-import { createEventCatalog, inlineIngestion, type Clock } from '@timeleft/events-core';
+import { createEventCatalog, type Clock } from '@timeleft/events-core';
 import { createFetchHttpClient } from '@timeleft/events-core/fetch';
 
 import { createFileCacheStore } from './file-cache-store';
 import { createReactNativeLifecycle, reactNativeIdleScheduler } from './foreground-lifecycle';
+import { appIngestion } from './worklet-ingestion';
 
 export const EVENTS_ENDPOINT_URL = 'https://cdn.timeleft.com/frontend-tech-test/mobile-events.json';
 
@@ -18,7 +19,7 @@ const systemClock: Clock = {
 export const appCatalog = createEventCatalog(
   {
     http: createFetchHttpClient(fetch, { bypassPlatformCache: true }),
-    ingestion: inlineIngestion,
+    ingestion: appIngestion,
     cacheStore: createFileCacheStore(),
     clock: systemClock,
     lifecycle: createReactNativeLifecycle(),
