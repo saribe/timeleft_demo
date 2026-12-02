@@ -2,6 +2,7 @@ import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-q
 import { nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
 import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
+import { searchWords } from './name-matcher.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { createForegroundSyncScheduler, type ForegroundSyncScheduler } from './sync-scheduler.ts';
 import { consoleTelemetry } from './telemetry.ts';
@@ -61,6 +62,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   let state: CatalogState = { status: 'empty' };
   /** The shown Event Catalog and the response it came from; both set, or neither. */
   let shown: { dataset: ShapedDataset; response: CachedResponse; version: number } | undefined;
+  let previousSearch: { readonly words: readonly string[]; readonly candidates: Int32Array } | undefined;
   let versions = 0;
 
   function setState(next: CatalogState) {
@@ -95,6 +97,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       return;
     }
     shown = { dataset, response, version: ++versions };
+    previousSearch = undefined;
     reportIssues(telemetry, dataset.dataQualityIssues);
     trackStatuses();
   }
@@ -265,7 +268,16 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       return () => listeners.delete(listener);
     },
     async query(selection = {}) {
-      return shown ? runQuery(shown.dataset, selection, ports.clock.now()) : NO_EVENTS;
+      if (!shown) return NO_EVENTS;
+      const words = searchWords(selection.search);
+      const prior = previousSearch;
+      const narrowed =
+        prior !== undefined &&
+        words.length >= prior.words.length &&
+        prior.words.every((word, index) => words[index]?.startsWith(word));
+      const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
+      previousSearch = { words, candidates: result.searchCandidates };
+      return result;
     },
     event(index) {
       if (!shown) throw new RangeError('The Event Catalog is not ready');
