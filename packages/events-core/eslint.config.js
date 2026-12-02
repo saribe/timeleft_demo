@@ -2,14 +2,13 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import { builtinModules } from 'node:module';
 
-// ADR-0001: the core must run unchanged on React Native, browsers, Node and Deno.
+// The core must run unchanged on React Native, browsers, Node and Deno (ADR-0001).
+const nodeImportMessage = 'events-core is platform-agnostic: inject Node capabilities through a port.';
+
 const platformImports = {
-  paths: builtinModules.map((name) => ({
-    name,
-    message: 'events-core is platform-agnostic: inject Node capabilities through a port.',
-  })),
+  paths: builtinModules.map((name) => ({ name, message: nodeImportMessage })),
   patterns: [
-    { group: ['node:*'], message: 'events-core is platform-agnostic: inject Node capabilities through a port.' },
+    { group: ['node:*'], message: nodeImportMessage },
     { group: ['react-native', 'react-native-*', '@react-native/*', '@react-native-*/*'], message: 'events-core must not import React Native.' },
     { group: ['expo', 'expo-*', '@expo/*'], message: 'events-core must not import Expo.' },
     { group: ['react', 'react-dom', 'react/*', 'react-dom/*'], message: 'events-core must not import React.' },
