@@ -7,10 +7,18 @@ import { browseEvents } from '@/catalog/story-events';
 
 import { DiscoveryScreen } from './DiscoveryScreen';
 
-function DiscoveryWith({ catalog, statuses }: { catalog: EventCatalog; statuses?: readonly EventStatus[] }) {
+function DiscoveryWith({
+  catalog,
+  statuses,
+  search,
+}: {
+  catalog: EventCatalog;
+  statuses?: readonly EventStatus[];
+  search?: string;
+}) {
   return (
     <CatalogProvider catalog={catalog}>
-      <DiscoveryScreen initialStatuses={statuses} />
+      <DiscoveryScreen initialStatuses={statuses} initialSearch={search} />
     </CatalogProvider>
   );
 }
@@ -25,6 +33,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const EventList: Story = { args: { catalog: readyCatalog(browseEvents) } };
+export const Empty: Story = { args: { catalog: readyCatalog([]) } };
+export const TypingSearch: Story = { args: { catalog: readyCatalog(browseEvents), search: 'dinn' } };
+export const NoSearchResults: Story = { args: { catalog: readyCatalog(browseEvents), search: 'concert' } };
 export const PastAndCancelledChosen: Story = {
   args: { catalog: readyCatalog(browseEvents), statuses: ['past', 'cancelled'] },
 };

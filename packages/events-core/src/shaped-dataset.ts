@@ -3,6 +3,12 @@ import type { DataQualityIssue } from './data-quality.ts';
 /** Marks an unknown Booked count in the `booked` column. */
 export const BOOKED_UNKNOWN = -1;
 
+/** Distinct searchable names and the Event rows each one covers (ADR-0019). */
+export type NameIndex = {
+  readonly names: readonly string[];
+  readonly postings: readonly Int32Array[];
+};
+
 /**
  * The columnar output of the Ingestion Pipeline (ADR-0016). Row `i` of every
  * column describes the same Event; rows are in catalog order. Names and Event
@@ -26,6 +32,8 @@ export type ShapedDataset = {
   readonly countryName: Int32Array;
   /** 1 when the server says the Event is cancelled. */
   readonly cancelled: Uint8Array;
+  /** Event Type, Zone, City and Country names, folded and indexed during ingestion. */
+  readonly nameIndex: NameIndex;
   /** Every repair and drop, in catalog order. */
   readonly dataQualityIssues: readonly DataQualityIssue[];
 };

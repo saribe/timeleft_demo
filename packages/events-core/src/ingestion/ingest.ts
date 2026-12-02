@@ -1,4 +1,5 @@
 import type { DataQualityIssue } from '../data-quality.ts';
+import { foldName } from '../name-matcher.ts';
 import { BOOKED_UNKNOWN, type ShapedDataset } from '../shaped-dataset.ts';
 
 /*
@@ -92,6 +93,7 @@ export function ingest(body: string): ShapedDataset {
   const cityName = new Int32Array(capacityBound);
   const countryName = new Int32Array(capacityBound);
   const cancelled = new Uint8Array(capacityBound);
+  const namePostings = new Map<number, number[]>();
 
   const directory = zoneDirectory(records);
   const issues: DataQualityIssue[] = [];
@@ -147,9 +149,15 @@ export function ingest(body: string): ShapedDataset {
     cityName[count] = intern(interner, city);
     countryName[count] = intern(interner, country);
     cancelled[count] = record.status === 'cancelled' ? 1 : 0;
+    for (const name of new Set([typeName[count]!, zoneName[count]!, cityName[count]!, countryName[count]!])) {
+      const postings = namePostings.get(name) ?? [];
+      postings.push(count);
+      namePostings.set(name, postings);
+    }
     count++;
   }
 
+  const nameIndexes = [...namePostings.keys()];
   return {
     count,
     strings: interner.strings,
@@ -163,6 +171,10 @@ export function ingest(body: string): ShapedDataset {
     cityName: cityName.slice(0, count),
     countryName: countryName.slice(0, count),
     cancelled: cancelled.slice(0, count),
+    nameIndex: {
+      names: nameIndexes.map((index) => foldName(interner.strings[index]!)),
+      postings: nameIndexes.map((index) => Int32Array.from(namePostings.get(index)!)),
+    },
     dataQualityIssues: issues,
   };
 }
