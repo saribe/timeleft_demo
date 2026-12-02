@@ -154,7 +154,7 @@ An event discovery experience in the Expo app, backed by a shared, platform-agno
    - repair or drop each record: zone name and City repaired by zone id; type trimmed and lowercased, with empty types becoming `other`; for duplicate ids the first wins; a record with no Start Time or no resolvable Location is dropped;
    - normalize;
    - pre-group by Country, then City, sorted by Start Time;
-   - build the name index;
+   - build the name index of distinct names (ADR-0019);
    - precompute the facet lists and the Status Summary inputs.
 
    It returns a columnar **Shaped Dataset**:
@@ -167,27 +167,48 @@ An event discovery experience in the Expo app, backed by a shared, platform-agno
    Every function is plain, with no classes, no third-party imports and no mutable module state, and carries a `'worklet'` directive.
 5. **Query engine** (ADR-0017). Runs on the JavaScript thread over the Shaped Dataset.
    - It pre-filters by the selected Country or City group.
-   - Search uses the name index: it folds case and accents, matches by prefix and fuzzily, ANDs across words and ORs across the names that match one word.
-   - It then applies the filters, derives Event Status at query time from the clock (ADR-0005), sorts, and computes the Status Summary.
+   - Search uses the hand-written name matcher (ADR-0019). It folds case and accents and matches by prefix or by Damerau-Levenshtein distance against a name or its prefixes: 1 edit for words of 4–7 characters, 2 for longer ones. It ANDs across words and ORs across the names that match one word.
+   - It then applies the filters, derives Event Status at query time from the clock (ADR-0005), sorts, and computes the Status Summary for the current **Selection**, ignoring the status filter.
    - It returns Event indexes and the summary, never Event objects, and its contract is asynchronous so it can move into a worker.
    - It filters incrementally when a query only narrows the previous one.
 6. **Event view accessors.** Read-only accessors that turn an index into a display-ready Event view: Location names, Spots Left, Full, Event Status, and Booked unknown.
 7. **Telemetry** (ADR-0007). A structural subset of the OpenTelemetry API, declared by the core: a logger with severity and attributes, counters and spans. The defaults are a console logger and a no-op meter and tracer.
 
+### Filters, sort, grouping and defaults
+
+- **Filters:**
+  - Location: a Country picker, then a City picker. It defaults to all Cities, and the last choice is persisted on the device.
+  - Zone: multi-select, available once a City is chosen.
+  - Event Type: multi-select, with options from the loaded data (ADR-0014).
+  - Event Status: multi-select.
+  - Date: Today, This week, This month or Any.
+  - A "Spots Left" toggle.
+- **Facet options** come from the Events present in the Shaped Dataset, so no option ever yields an empty list on its own.
+- **Default visibility:** Upcoming and Live only. Past and Cancelled appear only when chosen in the status filter. A Shared Event Link always opens its Event, whatever its Event Status.
+- **Sort:** soonest by Start Time (the default), most Spots Left, or most popular (Booked divided by Capacity; unknown Booked sorts last). Ties fall back to Start Time.
+- **Grouping:** list sections by relative time, computed from the device clock and time zone: "Today", "This week", "Next week", "In 2 weeks", then month names. When all Cities are shown, each row also shows its City.
+- **Status Summary:** counts the current Selection, ignoring the status filter itself, so the status chips act as facet counts and the total matches the scope in view. Tapping a status chip toggles that status in the filter.
+
 ### Ports and adapters
 
-| Port | React Native | Browser | Node | Deno | Tests |
+| Port | React Native | Browser (test surface, ADR-0021) | Node | Deno (core suite only, ADR-0021) | Tests |
 |---|---|---|---|---|---|
-| HTTP client: request with headers, returns status, headers and body text | fetch, with the platform HTTP cache disabled so 304s reach the core | fetch with `no-cache`; the browser HTTP cache revalidates, because CORS hides `ETag` and `Age` | fetch | fetch | scripted fake |
-| Cache store: get and put of body plus metadata (ADR-0012) | expo-file-system: body file plus JSON sidecar | Cache API or IndexedDB | fs | fs | in memory |
-| Ingestion strategy: run(body text) returns the Shaped Dataset (ADR-0016) | react-native-worklets Worker Runtime, Legacy Eval Mode; the body string is passed in, and the fetch stays on the JavaScript thread | Web Worker | `worker_threads` | `Worker` | inline |
-| Clock and scheduler: now, timers, run-at-idle | requestIdleCallback-style idle | requestIdleCallback | setImmediate | setTimeout | fake clock |
+| HTTP client: request with headers, returns status, headers and body text | fetch, with the platform HTTP cache disabled so 304s reach the core | fetch with `no-cache`; the browser HTTP cache revalidates, because CORS hides `ETag` and `Age` | fetch | scripted fake | scripted fake |
+| Cache store: get and put of body plus metadata (ADR-0012) | expo-file-system: body file plus JSON sidecar | Cache API or IndexedDB | fs | in memory | in memory |
+| Ingestion strategy: run(body text) returns the Shaped Dataset (ADR-0016) | react-native-worklets Worker Runtime, Legacy Eval Mode; the body string is passed in, and the fetch stays on the JavaScript thread | Web Worker | `worker_threads` | inline | inline |
+| Clock and scheduler: now, timers, run-at-idle | requestIdleCallback-style idle | requestIdleCallback | setImmediate | fake clock | fake clock |
 | Lifecycle signals: app active, connectivity (ADR-0013) | AppState, NetInfo | visibilitychange, online | none | none | manual |
 | Telemetry (ADR-0007) | console logger | console logger | console logger | console logger | recording fake |
 
 ### App
 
-- **Routing** uses Expo Router from the tabs template: the discovery list, an Event details route addressed by Event id, and a deep-link scheme for Shared Event Links.
+- **Routing** uses Expo Router from the tabs template: the discovery list, and an Event details route addressed only by Event id, presented as a form sheet (bottom sheet) over the list.
+- **Shared Event Links** (ADR-0018):
+  - Links are built with `Linking.createURL`: the app scheme in builds, an `exp://…/--/` link in Expo Go.
+  - They are shared through the native share sheet, with a text naming the Event Type, date and City.
+  - On a cold start, the details sheet waits for the cached or fresh dataset.
+  - An unknown id forces one revalidation, then shows "This event is no longer available" with a way to browse.
+- **Event details** ends with a disabled "Booking coming soon" call to action. Booking itself is out of scope.
 - **Wiring:** the app creates one repository at startup with the React Native adapters and provides it through React context. Screens read state through a small set of hooks over the repository's subscribable state and the query engine.
 - **Responsiveness** (ADR-0017):
   - The search input is urgent. Results flow through deferred values and transitions.
@@ -210,7 +231,7 @@ An event discovery experience in the Expo app, backed by a shared, platform-agno
 
 ## Testing Decisions
 
-### Proposed seams (pending confirmation, Q1)
+### Seams (ADR-0020)
 
 1. **The Event Catalog repository's public API**, the main seam.
    - Tests drive the repository through its public methods with fake ports (scripted HTTP, in-memory cache store, fake clock and scheduler, recording telemetry) and the inline ingestion strategy.
@@ -234,6 +255,7 @@ An event discovery experience in the Expo app, backed by a shared, platform-agno
 These are not new behavioural seams.
 - **Adapter contract suites:** one shared suite per port, run against each adapter that the platform's runner can execute. Examples: the cache store contract against in-memory and fs; the ingestion strategy contract (same input, identical Shaped Dataset) against inline, `worker_threads` and Web Worker.
 - **Worklet compilation check:** the React Native Worklets Babel plugin runs over the Ingestion Pipeline module and must accept it.
+- **Portability:** the core suite also runs under Deno with the inline ingestion strategy. The browser adapters, including the Web Worker strategy, run their contract suites in a headless browser (ADR-0021).
 - **Expo Go smoke test**, a manual or scripted checklist on a simulator: a worklet runtime starts, ingestion completes, and a Shared Event Link opens.
 - **Performance guard:** a benchmark of ingestion and per-keystroke query on the pinned fixture, plus a synthetic 10k catalog, run under Node. It fails if the numbers regress past the ADR-0017 boundary scaled to the runner.
 
@@ -250,39 +272,20 @@ None yet; the repo is greenfield. The benchmark harness in the Project store (`i
 
 ## Out of Scope
 
-- Booking, payments, onboarding gates and anything that writes to the server. The details view stops at a non-functional "Book" placeholder, or none at all (Q5).
+- Booking, payments, onboarding gates and anything that writes to the server. The details view ends with a disabled "Booking coming soon" call to action.
 - Authentication and user accounts; the user's real location or geolocation.
 - OS background fetch, MMKV, native worker modules and Worklets Bundle Mode. These are dev-build adapters for later (ADR-0003, ADR-0013, ADR-0016).
 - Universal links or App Links on an https domain.
 - A real OpenTelemetry SDK or exporter.
+- Web polish: React Native Web is a test surface only (ADR-0021).
+- A full Deno adapter set; Deno support is proven by the core test suite (ADR-0021).
 - Dark mode, which the design tokens don't define.
 - Localisation beyond device time-zone formatting.
 - Moving queries off the JavaScript thread, until the ADR-0017 boundary is crossed.
 
-## Open questions / pending confirmation
-
-### Round-3 proposed defaults
-
-These are not yet confirmed. Each is easy to flip, and no ADR is written yet.
-
-| # | Topic | Proposed default |
-|---|---|---|
-| R3-1 | Shared Event Link | An Expo Router Event details route by Event id, shared through the native share sheet with an app-scheme link (an `exp://…/--/` link in Expo Go). If the id isn't in the catalog, the screen loads, revalidates once, then shows "This event is no longer available" with a way to browse. Records dropped as Data Quality Issues behave the same way. |
-| R3-2 | Default visibility | The list shows Upcoming and Live by default. Past and Cancelled appear only when chosen in the status filter. A Shared Event Link always opens its Event, whatever its status. |
-| R3-3 | Filters and sort | Country then City (defaults to all Cities, last choice remembered); Zone (multi-select, within the City); Event Type (multi-select, from the data); Event Status (multi-select); date (Today, This week, This month, Any); a "Spots Left" toggle. Sort by soonest (default), most Spots Left, or most popular (Booked divided by Capacity). |
-| R3-4 | Grouping | Sections by relative time ("Today", "This week", "Next week", "In 2 weeks", then month names). When all Cities are shown, each row shows its City. |
-| R3-5 | Status Summary scope | Counts the current Location, search and filters, excluding the status filter itself, so the status chips act as facet counts. |
-| R3-6 | Name matcher | A small hand-written matcher in the core (case and accent folding, prefix, Damerau-Levenshtein within 1–2 edits over the distinct names), replacing MiniSearch. That drops a dependency and lets the name index be built inside the ingestion worker. |
-
-### Questions raised by this spec
-
-- **Q1 – Test seams:** two seams, the repository public API and the Storybook stories with visual regression, plus supporting contract checks. Recommended: yes.
-- **Q2 – Web as a target:** React Native Web must build for visual regression anyway. Is web a supported runtime for reviewers, or only a test surface? Recommended: test surface only, with the Web Worker adapter built and contract-tested, and no web polish.
-- **Q3 – Deno:** ship and test a Deno adapter set now, or keep the core Deno-compatible and prove it by running the core suite under Deno with the inline strategy? Recommended: the latter.
-- **Q4 – Event details presentation:** a route presented as a modal bottom sheet, like the TimeLeft app, or a pushed full screen? Recommended: a route presented as a form sheet, which keeps deep links simple and matches the observed UX.
-- **Q5 – "Book" call to action:** show a disabled or placeholder Book button on Event details, or omit it? Recommended: show it disabled, labelled "Booking coming soon", so the screen reads as complete without implying a working feature.
-
 ## Further Notes
+
+- **Decisions:** all design decisions are settled; there are no pending questions. The round-3 grilling and spec questions were accepted on 2026-12-02 and recorded in ADR-0018 to ADR-0021, `GLOSSARY.md` (Selection, Status Summary) and the sections above.
 
 - **Data quality in the current payload:** 1200 records; 8 dropped (3 with no date, 4 with no zone, 1 duplicate id); several repaired. Expect the README's "ambiguities" section to cite these.
 - **The brief vs the data:** the brief's example type `Coffee` doesn't appear in the data, and the brief names a Live status the server never sends. Both are handled by ADR-0014 and ADR-0005.
