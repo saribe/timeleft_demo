@@ -27,9 +27,17 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: ['src/**/*.ts'],
+    ignores: ['src/adapters/node/**'],
     rules: {
       'no-restricted-imports': ['error', platformImports],
       'no-restricted-globals': ['error', ...platformGlobals],
+    },
+  },
+  {
+    // The Node entry point may use Node, and nothing from other platforms.
+    files: ['src/adapters/node/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: platformImports.patterns.filter(({ group }) => !group.includes('node:*')) }],
     },
   },
 );

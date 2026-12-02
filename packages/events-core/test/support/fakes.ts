@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import type { HttpClient, HttpRequest, HttpResponse } from '../../src/index.ts';
+import {
+  inlineIngestion,
+  type HttpClient,
+  type HttpRequest,
+  type HttpResponse,
+  type IngestionStrategy,
+} from '../../src/index.ts';
 
 export const ENDPOINT_URL = 'https://cdn.example.test/mobile-events.json';
 
@@ -34,6 +40,31 @@ export function scriptedHttp(...steps: ScriptedStep[]) {
     },
   };
   return { client, requests };
+}
+
+/** A clock that only moves when the test advances it. */
+export function fakeClock(start: number) {
+  let now = start;
+  return {
+    now: () => now,
+    advance(ms: number) {
+      now += ms;
+    },
+  };
+}
+
+/** An ingestion strategy that runs inline and counts how often the Ingestion Pipeline ran. */
+export function countingIngestion() {
+  const counter = {
+    runs: 0,
+    strategy: {
+      run(body: string) {
+        counter.runs++;
+        return inlineIngestion.run(body);
+      },
+    } satisfies IngestionStrategy,
+  };
+  return counter;
 }
 
 /** An HTTP client whose single response is held until the test releases it. */
