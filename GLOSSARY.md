@@ -11,7 +11,7 @@ A single scheduled TimeLeft gathering of one **Event Type**, held at one **Zone*
 _Avoid_: Meetup, session, activity
 
 **Event Type**:
-The kind of gathering an **Event** is, such as dinner, drink, run or brunch.
+The kind of gathering an **Event** is, such as dinner, drink, run or brunch. The set is open: new types can appear at any time, and an Event with no type is of type other.
 _Avoid_: Category, kind
 
 **Zone**:
