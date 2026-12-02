@@ -65,3 +65,115 @@ pnpm test:visual:update   # regenerate baselines after an intended UI change
 ```
 
 Diffs land in `apps/mobile/test-results/`. To browse the stories locally, run `pnpm --filter mobile storybook:web`.
+
+## Behavior, assumptions and trade-offs
+
+The Event Catalog core owns fetching, caching, ingestion, querying and
+freshness. Ports are injected so it runs unchanged in the Expo app, Node,
+browser tests and Deno tests (ADR-[0001](docs/adr/0001-platform-agnostic-core-with-injected-ports.md)).
+The cache keeps the raw response and HTTP metadata, then rebuilds the shaped
+dataset on load (ADR-[0008](docs/adr/0008-cache-raw-body-renormalize-on-load.md)).
+
+- The default selection shows Upcoming and Live Events. Past and Cancelled
+  Events can be enabled with the status filter.
+- Status is derived from the device clock, Start Time and the assumed duration;
+  only `cancelled` is honored from the server
+  (ADR-[0005](docs/adr/0005-event-status-derived-from-time.md)).
+- Durations are dinner 3 hours, drink 2 hours, brunch 2 hours, run 1 hour and
+  2 hours for every other type. Start Times use the device time zone.
+- Capacity 0 or Booked greater than Capacity means Full. A null Booked value
+  remains unknown. Duplicate ids keep the first record; records without a
+  Start Time or resolvable Location are dropped. Repairable zone/city names and
+  empty types are reported as Data Quality Issues
+  (ADR-[0006](docs/adr/0006-repair-then-drop-event-records.md)).
+- Search folds case and accents, tolerates the documented small typos, and
+  ANDs multi-word queries using a hand-written name index
+  (ADR-[0019](docs/adr/0019-hand-written-name-matcher.md)).
+- Ingestion runs off the JavaScript thread using the Expo Go-compatible
+  Worklets adapter. Queries remain on-thread over the shaped dataset but use
+  an asynchronous worker-ready port (ADRs
+  [0016](docs/adr/0016-off-thread-ingestion-to-columnar-dataset.md) and
+  [0017](docs/adr/0017-interactive-queries-on-js-thread-worker-ready.md)).
+- Sync is foreground-only: cold start, resume, reconnect and an active
+  freshness deadline can revalidate; background timers are cleared
+  (ADR-[0013](docs/adr/0013-foreground-only-sync-triggers.md)).
+- Freshness follows `max-age`, `Age`, `Date`, `ETag` and `Last-Modified`, with
+  a fallback TTL when headers are absent (ADR-[0002](docs/adr/0002-freshness-from-http-caching-headers.md)).
+- Telemetry is an injected OpenTelemetry-shaped port with a console default;
+  the core has no OpenTelemetry SDK dependency
+  (ADR-[0007](docs/adr/0007-otel-shaped-telemetry-port.md)).
+
+The UI uses semantic NativeWind tokens and free Fixel Text/Newsreader fonts;
+the commercial Feature Deck font is not included
+(ADR-[0010](docs/adr/0010-free-fonts-behind-semantic-typography.md)). Event
+Types are an open vocabulary: known types receive a style and unknown types
+receive a neutral fallback (ADR-[0014](docs/adr/0014-open-event-type-vocabulary.md)).
+
+## Testing rationale
+
+Behavior is tested at two seams
+(ADR-[0020](docs/adr/0020-two-test-seams.md)):
+
+1. The Event Catalog public API is tested with real payload fixtures and fake
+   ports. This covers state transitions, cache/304 behavior, validators,
+   query results, Status Summary counts, repairs/drops, Event lookup and
+   telemetry.
+2. Storybook stories cover loading, empty, error, stale offline cache, Full,
+   Cancelled, unknown availability, unknown Event Type and unavailable Shared
+   Event Links. Playwright compares their Docker-generated snapshots
+   (ADR-[0011](docs/adr/0011-visual-regression-tests-required.md)).
+
+The adapter contract suites cover filesystem, memory, browser and worker
+implementations where their runners can execute them. Deno and browser are
+portability proofs, not additional shipped app targets
+(ADR-[0021](docs/adr/0021-supported-platforms-scope.md)).
+
+## Ambiguities and limitations
+
+- The brief's `Coffee` example does not appear in the current data. Event Type
+  is therefore open-ended with a neutral fallback; product should confirm the
+  canonical vocabulary.
+- The brief names Live, but the server never sends Live consistently and
+  sometimes omits or contradicts status. Live is derived locally from time
+  and Event Duration.
+- The current payload is dirty: it contains missing/contradictory status,
+  missing location data and duplicate ids. The repair/drop policy preserves
+  usable records and reports each issue, but product may want server-side
+  data-quality ownership.
+- Browser JavaScript cannot read the CDN's `ETag` and `Age` because of CORS,
+  and its preflight does not allow conditional request headers. The browser
+  adapter delegates revalidation to the browser cache with `cache: "no-cache"`;
+  native and Node clients can send validators.
+- Device time zone, Event Durations and Full rules are assumptions requiring
+  product confirmation.
+- Expo Go does not provide OS background fetch, native worker modules or
+  Worklets Bundle Mode. React Native Web is a visual-test surface only;
+  universal links, booking, authentication, payments, localization and dark
+  mode are out of scope.
+
+Automated checks cannot prove simulator-only behavior. Manually verify the
+Expo Go smoke checklist, scrolling on a low-end simulator, the warm/cold
+Shared Event Link flow, foreground reconnect/refresh and native visual
+differences. The details CTA is intentionally disabled as “Booking coming
+soon”.
+
+## Improvements with more time
+
+Following ADR-[0020](docs/adr/0020-two-test-seams.md), add deterministic
+component tests around navigation state and list scroll restoration, then run
+the Expo Go smoke checklist on both iOS and Android. Measure ingestion, query
+latency and memory on a reference low-end device, move queries off-thread if
+ADR-[0017](docs/adr/0017-interactive-queries-on-js-thread-worker-ready.md)'s
+thresholds are reached, and add a native visual/smoke lane if a dev build is
+available. Product follow-ups are confirming Event Durations and type/status
+contracts, deciding whether browser delivery is needed, and replacing the
+console telemetry adapter with a real OpenTelemetry exporter.
+
+## Delivery artifacts
+
+The full raw AI conversation export required by the challenge is supplied
+separately with the delivery package at
+`docs/ai-conversation-export/conversation.jsonl`. That path is documented by
+[`docs/ai-conversation-export/README.md`](docs/ai-conversation-export/README.md);
+the private transcript itself is intentionally not committed to this public
+repository. Git history is preserved.
