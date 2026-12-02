@@ -16,6 +16,14 @@ The git history is preserved, and the raw AI conversation export has a documente
 
 Spec: `.scratch/event-discovery/spec.md`
 
-- [ ] Every README section the brief requires is present and accurate against the code.
-- [ ] Following the README from a fresh clone runs the app in Expo Go and passes every check.
-- [ ] The location of the AI conversation export is documented.
+- [x] Every README section the brief requires is present and accurate against the code.
+- [x] Following the README from a fresh clone runs the app in Expo Go and passes every check.
+- [x] The location of the AI conversation export is documented.
+
+## Comments
+
+- 2026-12-02T19:45:00Z — README updated with executable setup/check commands,
+  Docker visual-baseline instructions, ADR-linked decisions and trade-offs,
+  testing rationale, assumptions, ambiguities, manual Expo Go limitations,
+  improvements with more time, and the separately supplied raw AI export path.
+  Status unchanged: `ready-for-agent`.
