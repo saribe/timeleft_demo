@@ -157,6 +157,21 @@ describe('Event Catalog repository: failed fetches', () => {
 
     assert.deepEqual(states, ['loading', 'error', 'loading', 'ready']);
     assert.equal(requests.length, 2);
+  });
+
+  test('each newly loaded Event Catalog has a new catalog version', async () => {
+    const { client } = scriptedHttp(ok(pinnedCatalogBody()), ok(pinnedCatalogBody()));
+    const { catalog } = catalogWith(client);
+    const first = settled(catalog);
+    catalog.start();
+    const before = await first;
+
+    const second = settled(catalog);
+    catalog.refresh();
+    const after = await second;
+
+    assert.ok(before.status === 'ready' && after.status === 'ready');
+    assert.notEqual(after.catalogVersion, before.catalogVersion);
     assert.ok((await catalog.query()).indexes.length > 1000);
   });
 

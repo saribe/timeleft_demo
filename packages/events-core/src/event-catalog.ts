@@ -7,7 +7,12 @@ import type { ShapedDataset } from './shaped-dataset.ts';
 export type CatalogState =
   | { readonly status: 'empty' }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly eventCount: number }
+  | {
+      readonly status: 'ready';
+      readonly eventCount: number;
+      /** Changes only when a new Event Catalog loads; query indexes stay valid while it holds. */
+      readonly catalogVersion: number;
+    }
   | { readonly status: 'error'; readonly message: string };
 
 export type EventCatalog = {
@@ -36,6 +41,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
   let dataset: ShapedDataset | undefined;
+  let catalogVersion = 0;
 
   function setState(next: CatalogState) {
     state = next;
@@ -75,7 +81,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       const next = await ports.ingestion.run(response.body);
       if (current !== generation) return;
       dataset = next;
-      setState({ status: 'ready', eventCount: next.count });
+      setState({ status: 'ready', eventCount: next.count, catalogVersion: ++catalogVersion });
       trackStatuses();
     } catch (error) {
       if (current !== generation) return;

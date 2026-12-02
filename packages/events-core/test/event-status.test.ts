@@ -95,6 +95,18 @@ describe('Event Catalog repository: Event Status as time passes', () => {
     assert.equal(catalog.getState().status, 'ready');
   });
 
+  test('a status change keeps the catalog version, so earlier query indexes stay valid', async () => {
+    const { catalog, time } = await readyCatalog(payload({ id: 'evt_dinner', date: iso(START) }), START - 1);
+    const before = catalog.getState();
+
+    time.advanceTo(START);
+
+    const after = catalog.getState();
+    assert.notEqual(after, before);
+    assert.ok(before.status === 'ready' && after.status === 'ready');
+    assert.equal(after.catalogVersion, before.catalogVersion);
+  });
+
   test('a stopped repository stops tracking Event Status', async () => {
     const { catalog, time } = await readyCatalog(payload({ id: 'evt_dinner', date: iso(START) }), START - 1);
     let heard = 0;
