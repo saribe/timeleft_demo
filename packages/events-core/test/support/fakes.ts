@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   createMemoryCacheStore,
   inlineIngestion,
+  type Clock,
   type HttpClient,
   type HttpRequest,
   type HttpResponse,
@@ -46,15 +47,34 @@ export function scriptedHttp(...steps: ScriptedStep[]) {
   return { client, requests };
 }
 
-/** A clock that only moves when the test advances it. */
+/** A clock that only moves when the test advances it, firing due timers in time order. */
 export function fakeClock(start: number) {
   let now = start;
-  return {
+  let nextId = 0;
+  const timers = new Map<number, { at: number; callback: () => void }>();
+  function advanceTo(time: number) {
+    for (;;) {
+      const due = [...timers].filter(([, timer]) => timer.at <= time).sort(([, a], [, b]) => a.at - b.at)[0];
+      if (!due) break;
+      const [id, timer] = due;
+      timers.delete(id);
+      now = timer.at;
+      timer.callback();
+    }
+    now = time;
+  }
+  const clock = {
     now: () => now,
-    advance(ms: number) {
-      now += ms;
+    setTimeout(callback: () => void, delayMs: number) {
+      const id = nextId++;
+      timers.set(id, { at: now + Math.max(0, delayMs), callback });
+      return () => void timers.delete(id);
     },
+    advanceTo,
+    advance: (ms: number) => advanceTo(now + ms),
+    pendingTimers: () => timers.size,
   };
+  return clock satisfies Clock;
 }
 
 /** The cache store and clock ports for a first launch: nothing cached, time fixed at 2 Dec 2026 15:00 UTC. */

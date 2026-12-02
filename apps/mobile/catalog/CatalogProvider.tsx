@@ -1,4 +1,4 @@
-import type { CatalogState, EventCatalog, EventView } from '@timeleft/events-core';
+import type { CatalogState, EventCatalog, EventView, Selection, StatusSummary } from '@timeleft/events-core';
 import { createContext, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CatalogContext = createContext<EventCatalog | null>(null);
@@ -31,29 +31,49 @@ function useCatalogVersion(): number | undefined {
   return useSyncExternalStore(catalog.subscribe, version, version);
 }
 
-/** The Event indexes to list, or `undefined` until the catalog is ready and the query has answered. */
-export function useEventIndexes(): readonly number[] | undefined {
+/** Changes each time an Event changes status as time passes, and on nothing else. */
+function useStatusVersion(): number | undefined {
+  const catalog = useCatalog();
+  const version = useCallback(() => {
+    const state = catalog.getState();
+    return state.status === 'ready' ? state.statusVersion : undefined;
+  }, [catalog]);
+  return useSyncExternalStore(catalog.subscribe, version, version);
+}
+
+export type EventQueryAnswer = { readonly indexes: readonly number[]; readonly summary: StatusSummary };
+
+/**
+ * The Events of a Selection and its Status Summary, or `undefined` until the
+ * catalog is ready and the query has answered. While a newer query is pending
+ * over the same catalog version, the previous answer stays, so the list
+ * doesn't flash when a filter changes or an Event changes status.
+ * Pass a stable Selection.
+ */
+export function useEventQuery(selection: Selection): EventQueryAnswer | undefined {
   const catalog = useCatalog();
   const version = useCatalogVersion();
-  const [answer, setAnswer] = useState<{ version: number; indexes: readonly number[] }>();
+  const statusVersion = useStatusVersion();
+  const [answer, setAnswer] = useState<{ version: number } & EventQueryAnswer>();
 
   useEffect(() => {
     if (version === undefined) return;
     let current = true;
-    void catalog.query().then(({ indexes }) => {
-      if (current) setAnswer({ version, indexes: Array.from(indexes) });
+    void catalog.query(selection).then(({ indexes, summary }) => {
+      if (current) setAnswer({ version, indexes: Array.from(indexes), summary });
     });
     return () => {
       current = false;
     };
-  }, [catalog, version]);
+  }, [catalog, version, statusVersion, selection]);
 
-  return answer && answer.version === version ? answer.indexes : undefined;
+  return answer && answer.version === version ? answer : undefined;
 }
 
-/** Re-reads the Event whenever a new Event Catalog is shown, since it can move indexes. */
+/** Re-reads the Event when a new Event Catalog is shown, since it can move indexes, or a status changes. */
 export function useEventView(index: number): EventView {
   const catalog = useCatalog();
   useCatalogVersion();
+  useStatusVersion();
   return catalog.event(index);
 }

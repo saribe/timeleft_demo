@@ -13,6 +13,7 @@ export const openDinner: EventView = {
   booked: 16,
   spotsLeft: 44,
   full: false,
+  status: 'upcoming',
 };
 
 export const fullDrink: EventView = {
@@ -25,6 +26,7 @@ export const fullDrink: EventView = {
   booked: 12,
   spotsLeft: 0,
   full: true,
+  status: 'upcoming',
 };
 
 export const unknownTypeEvent: EventView = {
@@ -37,6 +39,7 @@ export const unknownTypeEvent: EventView = {
   booked: 5,
   spotsLeft: 15,
   full: false,
+  status: 'upcoming',
 };
 
 export const unknownBookedRun: EventView = {
@@ -49,17 +52,60 @@ export const unknownBookedRun: EventView = {
   booked: null,
   spotsLeft: null,
   full: false,
+  status: 'upcoming',
+};
+
+export const liveDinner: EventView = {
+  id: 'evt_251',
+  type: 'dinner',
+  startTime: Date.UTC(2027, 8, 25, 20, 0),
+  zone: 'Covent Garden',
+  ...london,
+  capacity: 8,
+  booked: 6,
+  spotsLeft: 2,
+  full: false,
+  status: 'live',
+};
+
+export const cancelledBrunch: EventView = {
+  id: 'evt_588',
+  type: 'brunch',
+  startTime: Date.UTC(2027, 8, 26, 11, 0),
+  zone: 'Bastille',
+  ...paris,
+  capacity: 10,
+  booked: 4,
+  spotsLeft: 6,
+  full: false,
+  status: 'cancelled',
+};
+
+export const pastRun: EventView = {
+  id: 'evt_329',
+  type: 'run',
+  startTime: Date.UTC(2027, 8, 24, 7, 0),
+  zone: 'Hackney',
+  ...london,
+  capacity: 20,
+  booked: 14,
+  spotsLeft: 6,
+  full: false,
+  status: 'past',
 };
 
 export const browseEvents: readonly EventView[] = [
+  pastRun,
+  liveDinner,
   openDinner,
+  cancelledBrunch,
   fullDrink,
   unknownTypeEvent,
   unknownBookedRun,
-  { id: 'evt_201', type: 'brunch', startTime: Date.UTC(2027, 8, 30, 11, 0), zone: 'Le Marais', ...paris, capacity: 8, booked: 7, spotsLeft: 1, full: false },
-  { id: 'evt_202', type: 'dinner', startTime: Date.UTC(2027, 9, 1, 19, 0), zone: 'Saint-Germain', ...paris, capacity: 30, booked: 12, spotsLeft: 18, full: false },
-  { id: 'evt_203', type: 'other', startTime: Date.UTC(2027, 9, 2, 18, 30), zone: 'Camden', ...london, capacity: 10, booked: 3, spotsLeft: 7, full: false },
-  { id: 'evt_204', type: 'drink', startTime: Date.UTC(2027, 9, 3, 20, 0), zone: 'Soho', ...london, capacity: 0, booked: 0, spotsLeft: 0, full: true },
-  { id: 'evt_205', type: 'run', startTime: Date.UTC(2027, 9, 4, 7, 30), zone: 'Hackney', ...london, capacity: 25, booked: 9, spotsLeft: 16, full: false },
-  { id: 'evt_206', type: 'dinner', startTime: Date.UTC(2027, 9, 5, 19, 30), zone: 'Bastille', ...paris, capacity: 6, booked: 2, spotsLeft: 4, full: false },
+  { id: 'evt_201', type: 'brunch', startTime: Date.UTC(2027, 8, 30, 11, 0), zone: 'Le Marais', ...paris, capacity: 8, booked: 7, spotsLeft: 1, full: false, status: 'upcoming' },
+  { id: 'evt_202', type: 'dinner', startTime: Date.UTC(2027, 9, 1, 19, 0), zone: 'Saint-Germain', ...paris, capacity: 30, booked: 12, spotsLeft: 18, full: false, status: 'upcoming' },
+  { id: 'evt_203', type: 'other', startTime: Date.UTC(2027, 9, 2, 18, 30), zone: 'Camden', ...london, capacity: 10, booked: 3, spotsLeft: 7, full: false, status: 'upcoming' },
+  { id: 'evt_204', type: 'drink', startTime: Date.UTC(2027, 9, 3, 20, 0), zone: 'Soho', ...london, capacity: 0, booked: 0, spotsLeft: 0, full: true, status: 'upcoming' },
+  { id: 'evt_205', type: 'run', startTime: Date.UTC(2027, 9, 4, 7, 30), zone: 'Hackney', ...london, capacity: 25, booked: 9, spotsLeft: 16, full: false, status: 'upcoming' },
+  { id: 'evt_206', type: 'dinner', startTime: Date.UTC(2027, 9, 5, 19, 30), zone: 'Bastille', ...paris, capacity: 6, booked: 2, spotsLeft: 4, full: false, status: 'upcoming' },
 ];

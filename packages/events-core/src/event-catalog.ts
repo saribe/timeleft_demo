@@ -1,10 +1,11 @@
 import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
+import { nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
 import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { createForegroundSyncScheduler, type ForegroundSyncScheduler } from './sync-scheduler.ts';
 import { consoleTelemetry } from './telemetry.ts';
-import { runQuery, type QueryResult } from './query.ts';
+import { EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
 export type CatalogState =
@@ -17,6 +18,8 @@ export type CatalogState =
       readonly dataQualityIssues: DataQualityIssueCounts;
       /** Changes only when a different Event Catalog is shown, so a 304 leaves query results valid. */
       readonly catalogVersion: number;
+      /** Changes each time an Event changes status as time passes; re-query and re-read Event views when it does. */
+      readonly statusVersion: number;
       /** When the shown Event Catalog was last fetched or confirmed unchanged by the server. */
       readonly lastUpdatedAt: number;
       readonly revalidating: boolean;
@@ -31,14 +34,21 @@ export type EventCatalog = {
   /** Revalidates now, conditionally, ignoring the freshness deadline; does nothing while a sync is in flight. */
   refresh(): void;
   getState(): CatalogState;
-  /** Called after every state change; read the new state with `getState`. */
+  /**
+   * Called after every state change, and when an Event changes status as time
+   * passes; read the new state with `getState`.
+   */
   subscribe(listener: () => void): () => void;
-  query(): Promise<QueryResult>;
+  /** The Events of the Selection, as of now, with its Status Summary. */
+  query(selection?: Selection): Promise<QueryResult>;
   /** The Event at an index from the latest query, valid until the state changes. */
   event(index: number): EventView;
 };
 
-const NO_EVENTS: QueryResult = { indexes: new Int32Array(0) };
+/** Platform timers overflow past a signed 32-bit delay. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
+
+const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY };
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -58,6 +68,26 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     for (const listener of [...listeners]) listener();
   }
 
+  let statusVersion = 0;
+  let cancelStatusTimer = () => {};
+
+  /** Re-announces the ready state whenever an Event changes status, so listeners re-query. */
+  function trackStatuses() {
+    cancelStatusTimer();
+    if (!shown) return;
+    const changeAt = nextStatusChange(shown.dataset, ports.clock.now());
+    if (changeAt === undefined) return;
+    cancelStatusTimer = ports.clock.setTimeout(
+      () => {
+        if (ports.clock.now() >= changeAt && state.status === 'ready') {
+          setState({ ...state, statusVersion: ++statusVersion });
+        }
+        trackStatuses();
+      },
+      Math.min(changeAt - ports.clock.now(), MAX_TIMER_DELAY_MS),
+    );
+  }
+
   /** Makes `dataset` the shown Event Catalog; a newly ingested one gets a new version and reports its issues. */
   function display(dataset: ShapedDataset, response: CachedResponse) {
     if (shown && dataset === shown.dataset) {
@@ -66,6 +96,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     }
     shown = { dataset, response, version: ++versions };
     reportIssues(telemetry, dataset.dataQualityIssues);
+    trackStatuses();
   }
 
   function readyState(revalidating: boolean, offline: boolean): CatalogState {
@@ -76,6 +107,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       eventCount: dataset.count,
       dataQualityIssues: countIssues(dataset.dataQualityIssues),
       catalogVersion: version,
+      statusVersion,
       lastUpdatedAt: response.storedAt,
       revalidating,
       offline,
@@ -212,6 +244,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       foregroundSync?.stop();
       generation++;
       inFlight = false;
+      cancelStatusTimer();
     },
     refresh() {
       void exclusive(revalidateNow);
@@ -221,12 +254,12 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async query() {
-      return shown ? runQuery(shown.dataset) : NO_EVENTS;
+    async query(selection = {}) {
+      return shown ? runQuery(shown.dataset, selection, ports.clock.now()) : NO_EVENTS;
     },
     event(index) {
       if (!shown) throw new RangeError('The Event Catalog is not ready');
-      return eventView(shown.dataset, index);
+      return eventView(shown.dataset, index, ports.clock.now());
     },
   };
 }

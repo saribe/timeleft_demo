@@ -2,7 +2,18 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createEventCatalog, inlineIngestion, type CatalogState, type EventCatalog, type EventView } from '../src/index.ts';
-import { emptyCache, ENDPOINT_URL, ok, pinnedCatalogBody, recordingTelemetry, scriptedHttp } from './support/fakes.ts';
+import {
+  emptyCache,
+  ENDPOINT_URL,
+  fakeClock,
+  ok,
+  pinnedCatalogBody,
+  recordingTelemetry,
+  scriptedHttp,
+} from './support/fakes.ts';
+
+/** Before the catalog's first Start Time, so every Event that isn't Cancelled is Upcoming. */
+const BEFORE_THE_CATALOG = Date.UTC(2024, 0, 1);
 
 const SOHO = { id: 27, name: 'Soho', city: { id: 11, name: 'London', country: { id: 7, name: 'United Kingdom' } } };
 
@@ -234,7 +245,7 @@ async function readyCatalog(body: string) {
   const { client } = scriptedHttp(ok(body));
   const telemetry = recordingTelemetry();
   const catalog = createEventCatalog(
-    { http: client, ingestion: inlineIngestion, telemetry, ...emptyCache() },
+    { http: client, ingestion: inlineIngestion, telemetry, ...emptyCache(), clock: fakeClock(BEFORE_THE_CATALOG) },
     { endpointUrl: ENDPOINT_URL },
   );
   const done = new Promise<CatalogState>((resolve) => {

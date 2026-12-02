@@ -1,20 +1,34 @@
 import {
   DATA_QUALITY_ISSUE_KINDS,
+  DEFAULT_EVENT_STATUSES,
   type CatalogState,
   type DataQualityIssueCounts,
   type EventCatalog,
+  type EventStatus,
   type EventView,
+  type StatusSummary,
 } from '@timeleft/events-core';
 
-/** A repository with a fixed state and Events, for stories: no network, no ingestion. */
+/** A repository with a fixed state and Events, for stories: no network, no ingestion, no clock. */
 export function fakeCatalog(state: CatalogState, events: readonly EventView[] = []): EventCatalog {
+  const count = (status: EventStatus) => events.filter((event) => event.status === status).length;
+  const summary: StatusSummary = {
+    total: events.length,
+    upcoming: count('upcoming'),
+    live: count('live'),
+    past: count('past'),
+    cancelled: count('cancelled'),
+  };
   return {
     start() {},
     stop() {},
     refresh() {},
     getState: () => state,
     subscribe: () => () => {},
-    query: async () => ({ indexes: Int32Array.from(events.keys()) }),
+    async query({ statuses = DEFAULT_EVENT_STATUSES } = {}) {
+      const indexes = [...events.keys()].filter((index) => statuses.includes(events[index]!.status));
+      return { indexes: Int32Array.from(indexes), summary };
+    },
     event(index) {
       const event = events[index];
       if (!event) throw new RangeError(`No Event at index ${index}`);
@@ -37,6 +51,7 @@ export function readyCatalog(events: readonly EventView[], freshness: Freshness 
       eventCount: events.length,
       dataQualityIssues: NO_DATA_QUALITY_ISSUES,
       catalogVersion: 1,
+      statusVersion: 0,
       lastUpdatedAt: Date.now() - 2 * 60_000,
       revalidating: false,
       offline: false,

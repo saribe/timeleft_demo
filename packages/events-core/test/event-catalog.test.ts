@@ -9,11 +9,14 @@ import {
   type EventView,
   type HttpClient,
 } from '../src/index.ts';
-import { emptyCache, ENDPOINT_URL, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
+import { emptyCache, ENDPOINT_URL, fakeClock, heldHttp, ok, pinnedCatalogBody, scriptedHttp } from './support/fakes.ts';
+
+/** Before the catalog's first Start Time, so every Event that isn't Cancelled is Upcoming. */
+const BEFORE_THE_CATALOG = Date.UTC(2024, 0, 1);
 
 function catalogWith(http: HttpClient) {
   const catalog = createEventCatalog(
-    { http, ingestion: inlineIngestion, ...emptyCache() },
+    { http, ingestion: inlineIngestion, ...emptyCache(), clock: fakeClock(BEFORE_THE_CATALOG) },
     { endpointUrl: ENDPOINT_URL },
   );
   const states: CatalogState['status'][] = [];
@@ -81,6 +84,7 @@ describe('Event Catalog repository: browsing from the network', () => {
       booked: 16,
       spotsLeft: 44,
       full: false,
+      status: 'upcoming',
     });
   });
 
