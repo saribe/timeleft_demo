@@ -17,6 +17,8 @@ for (const { id } of stories) {
   test(id, async ({ page }) => {
     await page.goto(`/iframe.html?id=${id}&viewMode=story`);
     await page.locator('#storybook-root > *').first().waitFor();
+    // Fonts load through expo-font after mount, and SymbolView loads its glyph font lazily.
+    await page.waitForLoadState('networkidle');
     await page.evaluate(() => document.fonts.ready);
     await expect(page).toHaveScreenshot(`${id}.png`, { fullPage: true });
   });

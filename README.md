@@ -21,9 +21,19 @@ pnpm --filter mobile start
 
 Then press `i` (iOS simulator) or `a` (Android emulator) to open the app in Expo Go.
 
+## Design tokens
+
+The app is styled with NativeWind from the TimeLeft-derived design tokens, in `apps/mobile/theme/`:
+
+- `colors.ts`: the semantic colour roles. Tailwind's default palette is replaced, so only these roles exist as classes (`bg-canvas`, `text-content-secondary`, …).
+- `typography.ts`: the only module that names typefaces (ADR-0010). It maps each typography variant to a font family and feeds both font loading and the `type-*` classes (`type-title-screen`, `type-body-strong`, …). To swap a typeface, edit this file and add the font asset. The fonts are Fixel Text and Newsreader, both SIL OFL; Feature Deck is commercial and is not shipped.
+- `event-types.ts`: the Event Type style map (ADR-0014). Known types get their category tile and glyph; any other type gets a neutral style and a title-cased label.
+
+Lint fails if a component or screen names a font family or a raw colour.
+
 ## Checks
 
-One command runs typecheck, lint, the core tests and the visual regression tests:
+One command runs typecheck, lint, the tests and the visual regression tests:
 
 ```sh
 pnpm check
