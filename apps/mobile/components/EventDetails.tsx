@@ -1,5 +1,6 @@
 import type { EventView } from '@timeleft/events-core';
-import { Pressable, Text, View } from 'react-native';
+import * as Linking from 'expo-linking';
+import { Pressable, Share, Text, View } from 'react-native';
 
 import { eventTypeStyle } from '@/theme/event-types';
 
@@ -27,6 +28,13 @@ function availability(event: EventView): string {
   return `${event.spotsLeft} ${event.spotsLeft === 1 ? 'spot' : 'spots'} left`;
 }
 
+function shareMessage(event: EventView): string {
+  const eventType = eventTypeStyle(event.type).label;
+  const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(event.startTime);
+  const url = Linking.createURL(`events/${encodeURIComponent(event.id)}`);
+  return `${eventType} on ${date} in ${event.city}: ${url}`;
+}
+
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <View className="gap-xxs border-b border-line-subtle py-sm">
@@ -41,6 +49,11 @@ export function EventDetails({ event, now }: { event: EventView; now: number }) 
   const status = STATUS_STYLES[event.status].label;
   const style = eventTypeStyle(event.type);
   const booked = event.booked === null ? 'Booked unknown' : `${event.booked} of ${event.capacity} booked`;
+  const share = () => {
+    void Share.share({ message: shareMessage(event) }).catch(() => {
+      // A member can dismiss the platform share sheet without changing the Event details.
+    });
+  };
 
   return (
     <View className="flex-1 justify-between bg-canvas px-screen-x pb-xl pt-lg">
@@ -53,13 +66,18 @@ export function EventDetails({ event, now }: { event: EventView; now: number }) 
         <Detail label="Availability" value={`${booked} · ${availability(event)}`} />
         <Detail label="Event Status" value={status} />
       </View>
-      <Pressable
-        disabled
-        accessibilityRole="button"
-        accessibilityState={{ disabled: true }}
-        className="items-center rounded-full bg-surface-inverse py-md opacity-disabled">
-        <Text className="type-body-strong text-content-inverse">Booking coming soon</Text>
-      </Pressable>
+      <View className="gap-sm">
+        <Pressable accessibilityRole="button" className="items-center rounded-full border border-line-divider py-md" onPress={share}>
+          <Text className="type-body-strong text-content">Share Event</Text>
+        </Pressable>
+        <Pressable
+          disabled
+          accessibilityRole="button"
+          accessibilityState={{ disabled: true }}
+          className="items-center rounded-full bg-surface-inverse py-md opacity-disabled">
+          <Text className="type-body-strong text-content-inverse">Booking coming soon</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }

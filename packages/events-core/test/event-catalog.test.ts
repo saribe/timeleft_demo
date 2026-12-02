@@ -96,6 +96,33 @@ describe('Event Catalog repository: browsing from the network', () => {
     assert.equal(catalog.lookup('no-longer-published'), undefined);
   });
 
+  test('revalidates exactly once when an Event id is no longer in the Event Catalog', async () => {
+    const body = payload({ id: 'published-event' });
+    const { client, requests } = scriptedHttp(ok(body), ok(body));
+    const { catalog } = catalogWith(client);
+    const ready = settled(catalog);
+    catalog.start();
+    await ready;
+
+    assert.equal(catalog.lookup('no-longer-published'), undefined);
+    assert.equal(catalog.lookup('no-longer-published'), undefined);
+
+    await settled(catalog);
+    assert.equal(catalog.lookup('no-longer-published'), undefined);
+    assert.equal(requests.length, 2);
+  });
+
+  test('resolves a duplicate Event id to its first published record', async () => {
+    const { catalog } = await readyCatalog(
+      payload(
+        { id: 'duplicate', type: 'dinner' },
+        { id: 'duplicate', type: 'drink' },
+      ),
+    );
+
+    assert.equal(catalog.lookup('duplicate')?.type, 'dinner');
+  });
+
   test('an Event with no Spots Left is Full', async () => {
     const { catalog } = await readyCatalog(
       payload({ id: 'evt_full', booked: 12, capacity: 12 }, { id: 'evt_open', booked: 11, capacity: 12 }),

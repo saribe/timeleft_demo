@@ -16,6 +16,7 @@ export default function EventDetailsRoute() {
   if (state.status === 'empty' || state.status === 'loading') return <EventListSkeleton />;
 
   const event = typeof id === 'string' ? catalog.lookup(id) : undefined;
+  if (!event && state.status === 'ready' && state.revalidating) return <EventListSkeleton />;
   if (!event) return <EventUnavailable onBrowse={() => router.dismissTo('/')} />;
 
   return <EventDetails event={event} now={openedAt} />;
