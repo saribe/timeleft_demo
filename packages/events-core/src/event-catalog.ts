@@ -1,4 +1,6 @@
+import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
 import { eventView, type EventView } from './event-view.ts';
+import { consoleTelemetry } from './telemetry.ts';
 import type { EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { runQuery, type QueryResult } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
@@ -6,7 +8,12 @@ import type { ShapedDataset } from './shaped-dataset.ts';
 export type CatalogState =
   | { readonly status: 'empty' }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly eventCount: number }
+  | {
+      readonly status: 'ready';
+      readonly eventCount: number;
+      /** How many records the latest ingestion repaired or dropped, per kind. */
+      readonly dataQualityIssues: DataQualityIssueCounts;
+    }
   | { readonly status: 'error'; readonly message: string };
 
 export type EventCatalog = {
@@ -25,6 +32,7 @@ export type EventCatalog = {
 const NO_EVENTS: QueryResult = { indexes: new Int32Array(0) };
 
 export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalogConfig): EventCatalog {
+  const telemetry = ports.telemetry ?? consoleTelemetry();
   const listeners = new Set<() => void>();
   let state: CatalogState = { status: 'empty' };
   let dataset: ShapedDataset | undefined;
@@ -50,7 +58,8 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       const next = await ports.ingestion.run(response.body);
       if (current !== generation) return;
       dataset = next;
-      setState({ status: 'ready', eventCount: next.count });
+      reportIssues(telemetry, next.dataQualityIssues);
+      setState({ status: 'ready', eventCount: next.count, dataQualityIssues: countIssues(next.dataQualityIssues) });
     } catch (error) {
       if (current !== generation) return;
       setState({ status: 'error', message: error instanceof Error ? error.message : String(error) });

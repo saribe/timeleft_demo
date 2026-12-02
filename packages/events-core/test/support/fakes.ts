@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import type { HttpClient, HttpRequest, HttpResponse } from '../../src/index.ts';
+import type {
+  HttpClient,
+  HttpRequest,
+  HttpResponse,
+  Telemetry,
+  TelemetryAttributes,
+  TelemetryLogRecord,
+} from '../../src/index.ts';
 
 export const ENDPOINT_URL = 'https://cdn.example.test/mobile-events.json';
 
@@ -34,6 +41,21 @@ export function scriptedHttp(...steps: ScriptedStep[]) {
     },
   };
   return { client, requests };
+}
+
+/** Telemetry that records every log record and counter increment, for assertions. */
+export function recordingTelemetry() {
+  const logs: TelemetryLogRecord[] = [];
+  const counts: { counter: string; value: number; attributes?: TelemetryAttributes }[] = [];
+  const telemetry: Telemetry = {
+    logger: { emit: (record) => void logs.push(record) },
+    meter: {
+      createCounter: (counter) => ({
+        add: (value, attributes) => void counts.push(attributes ? { counter, value, attributes } : { counter, value }),
+      }),
+    },
+  };
+  return Object.assign(telemetry, { logs, counts });
 }
 
 /** An HTTP client whose single response is held until the test releases it. */

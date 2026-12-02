@@ -1,3 +1,4 @@
+import type { DataQualityIssue } from '../data-quality.ts';
 import { BOOKED_UNKNOWN, type ShapedDataset } from '../shaped-dataset.ts';
 
 /*
@@ -11,7 +12,7 @@ type RawRecord = {
   id?: unknown;
   type?: unknown;
   date?: unknown;
-  zone?: { name?: unknown; city?: { name?: unknown; country?: { name?: unknown } | null } | null } | null;
+  zone?: { id?: unknown; name?: unknown; city?: { name?: unknown; country?: { name?: unknown } | null } | null } | null;
   booked?: unknown;
   capacity?: unknown;
   status?: unknown;
@@ -39,6 +40,34 @@ function countOf(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
 }
 
+function nameOf(value: unknown): string | undefined {
+  'worklet';
+  const text = textOf(value)?.trim();
+  return text ? text : undefined;
+}
+
+type ZoneNames = { zone?: string; city?: string; country?: string };
+
+/** Zone ids are globally unique, so any record naming a zone's Location can repair another (ADR-0006). */
+function zoneDirectory(records: RawRecord[]): Map<unknown, ZoneNames> {
+  'worklet';
+  const directory = new Map<unknown, ZoneNames>();
+  for (const record of records) {
+    const zone = record?.zone;
+    if (zone?.id === undefined || zone.id === null) continue;
+    const known = directory.get(zone.id) ?? {};
+    known.zone ??= nameOf(zone.name);
+    const city = nameOf(zone.city?.name);
+    const country = nameOf(zone.city?.country?.name);
+    if (known.city === undefined && city !== undefined && country !== undefined) {
+      known.city = city;
+      known.country = country;
+    }
+    directory.set(zone.id, known);
+  }
+  return directory;
+}
+
 export function ingest(body: string): ShapedDataset {
   'worklet';
   const parsed: unknown = JSON.parse(body);
@@ -57,22 +86,54 @@ export function ingest(body: string): ShapedDataset {
   const countryName = new Int32Array(capacityBound);
   const cancelled = new Uint8Array(capacityBound);
 
+  const directory = zoneDirectory(records);
+  const issues: DataQualityIssue[] = [];
+
   let count = 0;
   for (const record of records) {
     const eventId = textOf(record?.id);
     const start = Date.parse(textOf(record?.date) ?? '');
-    const zone = textOf(record?.zone?.name);
-    const city = textOf(record?.zone?.city?.name);
-    const country = textOf(record?.zone?.city?.country?.name);
-    if (eventId === undefined || seenIds.has(eventId) || Number.isNaN(start)) continue;
-    if (zone === undefined || city === undefined || country === undefined) continue;
+    const known = record?.zone ? directory.get(record.zone.id) : undefined;
+    const zone = nameOf(record?.zone?.name) ?? known?.zone;
+    const ownCity = nameOf(record?.zone?.city?.name);
+    const ownCountry = nameOf(record?.zone?.city?.country?.name);
+    const cityKnown = ownCity !== undefined && ownCountry !== undefined;
+    const city = cityKnown ? ownCity : known?.city;
+    const country = cityKnown ? ownCountry : known?.country;
+    if (eventId === undefined) {
+      issues.push({ kind: 'id-missing', eventId: '' });
+      continue;
+    }
+    if (Number.isNaN(start)) {
+      issues.push({ kind: 'start-time-missing', eventId });
+      continue;
+    }
+    if (zone === undefined || city === undefined || country === undefined) {
+      issues.push({ kind: 'location-unresolvable', eventId });
+      continue;
+    }
+    if (seenIds.has(eventId)) {
+      issues.push({ kind: 'duplicate-id', eventId });
+      continue;
+    }
     seenIds.add(eventId);
+    if (zone !== record.zone?.name) issues.push({ kind: 'zone-name-repaired', eventId });
+    if (!cityKnown) issues.push({ kind: 'city-repaired', eventId });
+    const rawType = textOf(record.type) ?? '';
+    const type = rawType.trim().toLowerCase();
+    if (!type) issues.push({ kind: 'event-type-missing', eventId });
+    else if (type !== rawType) issues.push({ kind: 'event-type-normalized', eventId });
+    const seats = countOf(record.capacity) ?? 0;
+    const taken = countOf(record.booked);
+    if (seats === 0) issues.push({ kind: 'capacity-zero', eventId });
+    if (taken === undefined) issues.push({ kind: 'booked-unknown', eventId });
+    else if (taken > seats) issues.push({ kind: 'booked-above-capacity', eventId });
 
     id[count] = intern(interner, eventId);
     startTime[count] = start;
-    capacity[count] = countOf(record.capacity) ?? 0;
-    booked[count] = countOf(record.booked) ?? BOOKED_UNKNOWN;
-    typeName[count] = intern(interner, (textOf(record.type) ?? '').trim().toLowerCase() || 'other');
+    capacity[count] = seats;
+    booked[count] = taken ?? BOOKED_UNKNOWN;
+    typeName[count] = intern(interner, type || 'other');
     zoneName[count] = intern(interner, zone);
     cityName[count] = intern(interner, city);
     countryName[count] = intern(interner, country);
@@ -92,5 +153,6 @@ export function ingest(body: string): ShapedDataset {
     cityName: cityName.slice(0, count),
     countryName: countryName.slice(0, count),
     cancelled: cancelled.slice(0, count),
+    dataQualityIssues: issues,
   };
 }
