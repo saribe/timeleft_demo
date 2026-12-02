@@ -49,7 +49,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "node --test \"eslint/**/*.test.js\"",
+    "test": "node --test \"eslint/**/*.test.js\" \"catalog/**/*.test.ts\"",
     "storybook:web": "storybook dev -p 6006",
     "build-storybook": "storybook build --quiet -o storybook-static",
     "test:visual": "sh visual/run-in-docker.sh",

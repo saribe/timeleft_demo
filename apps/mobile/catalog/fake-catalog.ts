@@ -6,6 +6,8 @@ import {
   type EventCatalog,
   type EventStatus,
   type EventView,
+  type QueryFacets,
+  type Selection,
   type StatusSummary,
 } from '@timeleft/events-core';
 
@@ -19,20 +21,53 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
     past: count('past'),
     cancelled: count('cancelled'),
   };
+  const options = (values: readonly string[]) =>
+    [...new Set(values)].sort().map((value) => ({ value, count: values.filter((each) => each === value).length }));
+  const facets: QueryFacets = {
+    countries: options(events.map((event) => event.country)),
+    cities: options(events.map((event) => event.city)),
+    zones: options(events.map((event) => event.zone)),
+    types: options(events.map((event) => event.type)),
+  };
   return {
     start() {},
     stop() {},
     refresh() {},
     getState: () => state,
     subscribe: () => () => {},
-    async query({ statuses = DEFAULT_EVENT_STATUSES, search = '' } = {}) {
+    async query({
+      statuses = DEFAULT_EVENT_STATUSES,
+      search = '',
+      country,
+      city,
+      zones,
+      types,
+      spotsLeftOnly,
+      sort = 'soonest',
+    }: Selection = {}) {
       const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
-      const indexes = [...events.keys()].filter((index) => {
-        const event = events[index]!;
-        const names = `${event.type} ${event.zone} ${event.city} ${event.country}`.toLowerCase();
-        return statuses.includes(event.status) && words.every((word) => names.includes(word));
-      });
-      return { indexes: Int32Array.from(indexes), summary };
+      const indexes = [...events.keys()]
+        .filter((index) => {
+          const event = events[index]!;
+          const names = `${event.type} ${event.zone} ${event.city} ${event.country}`.toLowerCase();
+          return (
+            statuses.includes(event.status) &&
+            words.every((word) => names.includes(word)) &&
+            (!country || event.country === country) &&
+            (!city || event.city === city) &&
+            (!zones?.length || zones.includes(event.zone)) &&
+            (!types?.length || types.includes(event.type)) &&
+            (!spotsLeftOnly || event.spotsLeft !== 0)
+          );
+        })
+        .sort((left, right) => {
+          const a = events[left]!;
+          const b = events[right]!;
+          if (sort === 'spots-left') return (b.spotsLeft ?? -1) - (a.spotsLeft ?? -1) || a.startTime - b.startTime;
+          if (sort === 'popular') return (b.booked ?? -1) / b.capacity - (a.booked ?? -1) / a.capacity || a.startTime - b.startTime;
+          return a.startTime - b.startTime;
+        });
+      return { indexes: Int32Array.from(indexes), summary, facets };
     },
     event(index) {
       const event = events[index];
