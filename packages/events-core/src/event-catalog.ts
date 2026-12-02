@@ -2,6 +2,7 @@ import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-q
 import { eventView, type EventView } from './event-view.ts';
 import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
+import { createForegroundSyncScheduler, type ForegroundSyncScheduler } from './sync-scheduler.ts';
 import { consoleTelemetry } from './telemetry.ts';
 import { runQuery, type QueryResult } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
@@ -83,6 +84,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
 
   let generation = 0;
   let inFlight = false;
+  let foregroundSync: ForegroundSyncScheduler | undefined;
 
   /** Runs one sync at a time; triggers while one is in flight are dropped. */
   async function exclusive(sync: (current: number) => Promise<void>) {
@@ -124,6 +126,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     await persist(response);
     if (current !== generation) return;
     display(dataset, response);
+    foregroundSync?.setDeadline(freshUntil(response, fallbackTtlMs));
     settle(current, readyState(false, false));
   }
 
@@ -168,7 +171,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     if (current !== generation) return;
     if (cached) {
       display(cached.dataset, cached.response);
-      if (ports.clock.now() < freshUntil(cached.response, fallbackTtlMs)) {
+      if (!foregroundSync && ports.clock.now() < freshUntil(cached.response, fallbackTtlMs)) {
         settle(current, readyState(false, false));
         return;
       }
@@ -182,11 +185,31 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     await revalidate(current);
   }
 
+  if (ports.lifecycle && ports.idleScheduler) {
+    let hasStarted = false;
+    foregroundSync = createForegroundSyncScheduler({
+      clock: ports.clock,
+      lifecycle: ports.lifecycle,
+      scheduler: ports.idleScheduler,
+      minimumDelayMs: config.minimumSyncDelayMs ?? 30_000,
+      revalidate: () => {
+        const sync = hasStarted ? revalidateNow : startFromCache;
+        hasStarted = true;
+        void exclusive(sync);
+      },
+    });
+  }
+
   return {
     start() {
-      void exclusive(startFromCache);
+      if (foregroundSync) {
+        foregroundSync.start();
+      } else {
+        void exclusive(startFromCache);
+      }
     },
     stop() {
+      foregroundSync?.stop();
       generation++;
       inFlight = false;
     },
