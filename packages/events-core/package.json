@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "test": "node --test \"test/**/*.test.ts\"",
     "test:deno": "sh ../../scripts/deno.sh test --allow-read",
-    "test:browser": "playwright test -c playwright.contract.config.ts"
+    "test:browser": "playwright test -c playwright.contract.config.ts",
+    "bench": "node bench/query.bench.ts"
   },
   "devDependencies": {
     "@babel/core": "7.29.0",

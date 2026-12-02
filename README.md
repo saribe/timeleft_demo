@@ -21,6 +21,12 @@ pnpm --filter mobile start
 
 Then press `i` (iOS simulator) or `a` (Android emulator) to open the app in Expo Go.
 
+### Shared Event Link smoke checklist
+
+1. Open an Event, tap **Share Event**, and copy its generated `exp://…/--/events/<id>` link.
+2. With Expo Go already open, open that link and confirm its Event details sheet appears.
+3. Force-quit Expo Go, open the same link, and confirm the details sheet appears after the cached or fresh Event Catalog loads.
+
 ## Design tokens
 
 The app is styled with NativeWind from the TimeLeft-derived design tokens, in `apps/mobile/theme/`:
@@ -39,7 +45,15 @@ One command runs typecheck, lint, the tests and the visual regression tests:
 pnpm check
 ```
 
-It fails on any screenshot diff. The individual steps are `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm test:visual`.
+It fails on any screenshot diff or performance regression. The individual steps are `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:visual` and `pnpm bench`.
+
+### Performance guard (ADR-0017)
+
+`pnpm bench` runs the real Event Catalog API under Node against the pinned 1,200-Event fixture and a deterministic synthetic 10,000-Event catalog. It reports p50 and p95 for ingestion and every search/filter/sort/Status Summary keystroke. The command is part of `pnpm check`.
+
+The guard normalizes p95 values against a fixed CPU calibration loop before comparing them with a committed baseline. That makes the failure boundary scale with the CI runner instead of asserting raw wall-clock timings. The limits retain a 3× margin over the recorded baseline to avoid noisy failures; they are a regression signal, not a substitute for device measurements.
+
+Move queries off the JavaScript thread when a reference low-end device has more than about 5,000 Events, query p95 above 8 ms, or a step that cannot be sliced below 50 ms. Query and ingestion telemetry spans supply the device evidence for that decision.
 
 ### Visual regression (ADR-0015)
 

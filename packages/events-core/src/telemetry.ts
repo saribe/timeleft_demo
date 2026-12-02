@@ -29,8 +29,10 @@ export type TelemetryMeter = {
   createCounter(name: string, options?: { readonly description?: string; readonly unit?: string }): TelemetryCounter;
 };
 
-/** The minimal span shape required to time an Ingestion Pipeline run. */
+/** The minimal span shape required to time Event Catalog work. */
 export type TelemetrySpan = {
+  /** Optional for simple tracing adapters that only record span boundaries. */
+  setAttribute?(name: string, value: string | number | boolean): void;
   end(): void;
 };
 
@@ -56,6 +58,6 @@ export function consoleTelemetry(console: Console = (globalThis as unknown as { 
       },
     },
     meter: { createCounter: () => ({ add() {} }) },
-    tracer: { startSpan: () => ({ end() {} }) },
+    tracer: { startSpan: () => ({ setAttribute() {}, end() {} }) },
   };
 }

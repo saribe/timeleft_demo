@@ -11,3 +11,8 @@ Spec: `.scratch/event-discovery/spec.md`
 - [ ] Repository tests show that lookup of an unknown id triggers exactly one revalidation, then resolves to not found. They also show that a duplicate id resolves to the first record.
 - [ ] In Expo Go, an exp:// link opens the details on both a warm and a cold start, following a documented smoke checklist.
 - [ ] A story with a baseline exists for the no-longer-available state.
+
+## Comments
+
+- Implemented Shared Event Links: native share text uses `Linking.createURL`, missing ids cause one repository revalidation before the unavailable browse path, and direct lookup continues to include Past and Cancelled Events. Added the Expo Go warm/cold-start smoke checklist and refreshed Event Details visual baselines.
+- Accepted locally: `pnpm check` passes. The native Expo Go checklist is documented but was not run in a simulator during this change.

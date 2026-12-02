@@ -65,6 +65,8 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   /** The shown Event Catalog and the response it came from; both set, or neither. */
   let shown: { dataset: ShapedDataset; response: CachedResponse; version: number } | undefined;
   let previousSearch: { readonly words: readonly string[]; readonly candidates: Int32Array } | undefined;
+  /** An absent Event id gets one forced revalidation, so a Shared Event Link cannot cause a refresh loop. */
+  const revalidatedMissingIds = new Set<string>();
   let versions = 0;
 
   function setState(next: CatalogState) {
@@ -271,15 +273,21 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
     },
     async query(selection = {}) {
       if (!shown) return NO_EVENTS;
-      const words = searchWords(selection.search);
-      const prior = previousSearch;
-      const narrowed =
-        prior !== undefined &&
-        words.length >= prior.words.length &&
-        prior.words.every((word, index) => words[index]?.startsWith(word));
-      const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
-      previousSearch = { words, candidates: result.searchCandidates };
-      return result;
+      const span = telemetry.tracer?.startSpan('events.query');
+      try {
+        const words = searchWords(selection.search);
+        const prior = previousSearch;
+        const narrowed =
+          prior !== undefined &&
+          words.length >= prior.words.length &&
+          prior.words.every((word, index) => words[index]?.startsWith(word));
+        const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
+        previousSearch = { words, candidates: result.searchCandidates };
+        span?.setAttribute?.('events.result_count', result.indexes.length);
+        return result;
+      } finally {
+        span?.end();
+      }
     },
     event(index) {
       if (!shown) throw new RangeError('The Event Catalog is not ready');
@@ -290,6 +298,10 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       const { dataset } = shown;
       for (let index = 0; index < dataset.count; index++) {
         if (dataset.strings[dataset.id[index] ?? -1] === id) return eventView(dataset, index, ports.clock.now());
+      }
+      if (!revalidatedMissingIds.has(id)) {
+        revalidatedMissingIds.add(id);
+        void exclusive(revalidateNow);
       }
       return undefined;
     },
