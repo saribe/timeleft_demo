@@ -66,6 +66,7 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
       spotsLeftOnly,
       sort = 'soonest',
     }: Selection = {}) {
+      const citySelection = typeof city === 'object' ? city : undefined;
       const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
       const indexes = [...events.keys()]
         .filter((index) => {
@@ -75,7 +76,8 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
             statuses.includes(event.status) &&
             words.every((word) => names.includes(word)) &&
             (!country || event.country === country) &&
-            (!city || event.city === city) &&
+            (!citySelection || (event.city === citySelection.city && event.country === citySelection.country)) &&
+            (typeof city !== 'string' || event.city === city) &&
             (!zones?.length || zones.includes(event.zone)) &&
             (!types?.length || types.includes(event.type)) &&
             (!spotsLeftOnly || event.spotsLeft !== 0)
@@ -88,7 +90,13 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
           if (sort === 'popular') return (b.booked ?? -1) / b.capacity - (a.booked ?? -1) / a.capacity || a.startTime - b.startTime;
           return a.startTime - b.startTime;
         });
-      return { indexes: Int32Array.from(indexes), summary, facets };
+      return {
+        indexes: Int32Array.from(indexes),
+        happeningSoon: new Int32Array(0),
+        groups: [],
+        summary,
+        facets,
+      };
     },
     event(index) {
       const event = events[index];

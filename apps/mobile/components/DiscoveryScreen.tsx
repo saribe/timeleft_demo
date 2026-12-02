@@ -127,8 +127,18 @@ export function DiscoveryScreen({
   const changeSelection = useCallback(
     (next: Selection) => {
       setSelection(next);
-      const nextCity = next.city && next.country ? { city: next.city, country: next.country } : undefined;
-      const currentCity = selection.city && selection.country ? { city: selection.city, country: selection.country } : undefined;
+      const nextCity =
+        typeof next.city === 'object'
+          ? next.city
+          : next.city && next.country
+            ? { city: next.city, country: next.country }
+            : undefined;
+      const currentCity =
+        typeof selection.city === 'object'
+          ? selection.city
+          : selection.city && selection.country
+            ? { city: selection.city, country: selection.country }
+            : undefined;
       if (nextCity?.city !== currentCity?.city || nextCity?.country !== currentCity?.country) {
         void cityPreference.setCity(nextCity);
       }

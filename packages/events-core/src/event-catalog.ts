@@ -7,7 +7,7 @@ import { searchWords } from './name-matcher.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { createForegroundSyncScheduler, type ForegroundSyncScheduler } from './sync-scheduler.ts';
 import { consoleTelemetry } from './telemetry.ts';
-import { EMPTY_QUERY_FACETS, EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
+import { EMPTY_QUERY_RESULT, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
 export type CatalogState =
@@ -56,7 +56,7 @@ export type EventCatalog = {
 /** Platform timers overflow past a signed 32-bit delay. */
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
-const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY, facets: EMPTY_QUERY_FACETS };
+const NO_EVENTS: QueryResult = EMPTY_QUERY_RESULT;
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -286,7 +286,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
           prior !== undefined &&
           words.length >= prior.words.length &&
           prior.words.every((word, index) => words[index]?.startsWith(word));
-        const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
+        const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined, ports.calendar);
         previousSearch = { words, candidates: result.searchCandidates };
         span?.setAttribute?.('events.result_count', result.indexes.length);
         return result;
