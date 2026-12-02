@@ -50,7 +50,7 @@ export function EventFilters({
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-xs px-screen-x py-xs">
       <Chip label={selection.country ?? 'All countries'} onPress={() => cycle('country', facets.countries, selection, onChange)} />
-      <Chip label={selection.city ?? 'All cities'} onPress={() => cycleCity(facets, selection, onChange)} />
+      <Chip label={typeof selection.city === 'string' ? selection.city : selection.city?.city ?? 'All cities'} onPress={() => cycleCity(facets, selection, onChange)} />
       <Chip label={`Filters${count ? ` (${count})` : ''}`} selected={count > 0} onPress={() => onChange(resetSelection())} />
       <Chip label={selection.sort === 'spots-left' ? 'Most Spots Left' : selection.sort === 'popular' ? 'Most popular' : 'Soonest'} onPress={() => cycleSort(selection, onChange)} />
       <SheetSection title="Zones" options={facets.zones} selected={selection.zones ?? []} onToggle={(value) => toggle('zones', value)} />

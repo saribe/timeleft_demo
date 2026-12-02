@@ -195,6 +195,8 @@ describe('Event Catalog repository: Status Summary and default visibility', () =
 
     assert.deepEqual(await catalog.query(), {
       indexes: new Int32Array(0),
+      happeningSoon: new Int32Array(0),
+      groups: [],
       summary: { total: 0, upcoming: 0, live: 0, past: 0, cancelled: 0 },
       facets: { countries: [], cities: [], zones: [], types: [] },
     });

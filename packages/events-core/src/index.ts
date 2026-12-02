@@ -6,11 +6,12 @@ export { createManualLifecycle } from './sync-scheduler.ts';
 export type { EventView } from './event-view.ts';
 export { inlineIngestion } from './ingestion/inline.ts';
 export { ingest } from './ingestion/ingest.ts';
-export type { DateWindow, EventSort, FacetOption, QueryFacets, QueryResult, Selection, StatusSummary } from './query.ts';
+export type { DateWindow, EventSort, FacetOption, QueryFacets, QueryResult, Selection, StatusSummary, TimeGroup } from './query.ts';
 export type {
   CachedResponse,
   CacheStore,
   Clock,
+  DeviceCalendar,
   EventCatalogConfig,
   EventCatalogPorts,
   IdleScheduler,
