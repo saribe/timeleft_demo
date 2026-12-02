@@ -7,6 +7,8 @@ export type EventView = {
   readonly type: string;
   /** Epoch milliseconds. */
   readonly startTime: number;
+  /** The assumed Event Duration in milliseconds for this Event Type. */
+  readonly durationMs: number;
   readonly zone: string;
   readonly city: string;
   readonly country: string;
@@ -36,6 +38,7 @@ export function eventView(dataset: ShapedDataset, index: number, now: number): E
     id: name(dataset, dataset.id, index),
     type: name(dataset, dataset.typeName, index),
     startTime: dataset.startTime[index] ?? Number.NaN,
+    durationMs: (dataset.endTime[index] ?? Number.NaN) - (dataset.startTime[index] ?? Number.NaN),
     zone: name(dataset, dataset.zoneName, index),
     city: name(dataset, dataset.cityName, index),
     country: name(dataset, dataset.countryName, index),

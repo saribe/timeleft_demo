@@ -1,6 +1,6 @@
 import type { EventView } from '@timeleft/events-core';
 import { memo } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useEventView } from '@/catalog/CatalogProvider';
 import { eventTypeStyle } from '@/theme/event-types';
@@ -10,8 +10,9 @@ import { EventTypeTile } from './EventTypeTile';
 import { formatStartTime } from './format';
 
 /** Each row reads its Event view by index, so the list holds only indexes. */
-export const EventRow = memo(function EventRow({ index }: { index: number }) {
-  return <EventRowContent event={useEventView(index)} />;
+export const EventRow = memo(function EventRow({ index, onPress }: { index: number; onPress?: (id: string) => void }) {
+  const event = useEventView(index);
+  return <EventRowContent event={event} onPress={onPress ? () => onPress(event.id) : undefined} />;
 });
 
 function availability({ full, spotsLeft }: EventView): { label: string; className: string } {
@@ -32,11 +33,16 @@ function StatusBadge({ status }: { status: EventView['status'] }) {
   );
 }
 
-function EventRowContent({ event }: { event: EventView }) {
+function EventRowContent({ event, onPress }: { event: EventView; onPress?: () => void }) {
   const spots = availability(event);
   const cancelled = event.status === 'cancelled';
   return (
-    <View className="flex-row items-center gap-sm rounded-card-row bg-surface p-sm">
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={onPress ? `View ${eventTypeStyle(event.type).label} details` : undefined}
+      className="flex-row items-center gap-sm rounded-card-row bg-surface p-sm"
+      disabled={!onPress}
+      onPress={onPress}>
       <EventTypeTile type={event.type} />
       <View className="flex-1">
         <View className="flex-row items-center gap-xs">
@@ -62,6 +68,6 @@ function EventRowContent({ event }: { event: EventView }) {
           </Text>
         </View>
       )}
-    </View>
+    </Pressable>
   );
 }
