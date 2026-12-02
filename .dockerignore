@@ -1,0 +1,8 @@
+**/node_modules
+**/.expo
+**/dist
+**/storybook-static
+**/test-results
+**/playwright-report
+.git
+.scratch

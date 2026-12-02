@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+*.log
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Storybook and Playwright
+storybook-static/
+test-results/
+playwright-report/

@@ -1,0 +1,16 @@
+{
+  "name": "timeleft",
+  "private": true,
+  "packageManager": "pnpm@10.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:visual",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "test:visual": "pnpm --filter mobile test:visual",
+    "test:visual:update": "pnpm --filter mobile test:visual:update"
+  }
+}
