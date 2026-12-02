@@ -5,6 +5,8 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import '../global.css';
+import { appCatalog } from '@/catalog/app-catalog';
+import { CatalogProvider } from '@/catalog/CatalogProvider';
 import { colors } from '@/theme/colors';
 import { fontSources } from '@/theme/typography';
 
@@ -54,11 +56,18 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
+  useEffect(() => {
+    appCatalog.start();
+    return () => appCatalog.stop();
+  }, []);
+
   return (
-    <ThemeProvider value={navigationTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      </Stack>
-    </ThemeProvider>
+    <CatalogProvider catalog={appCatalog}>
+      <ThemeProvider value={navigationTheme}>
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        </Stack>
+      </ThemeProvider>
+    </CatalogProvider>
   );
 }

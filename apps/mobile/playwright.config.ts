@@ -19,6 +19,8 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
+    locale: 'en-GB',
+    timezoneId: 'UTC',
   },
   expect: {
     toHaveScreenshot: { animations: 'disabled', caret: 'hide' },

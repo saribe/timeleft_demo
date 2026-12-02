@@ -1,5 +1,5 @@
-import { DiscoveryPlaceholder } from '@/components/DiscoveryPlaceholder';
+import { DiscoveryScreen } from '@/components/DiscoveryScreen';
 
 export default function DiscoverScreen() {
-  return <DiscoveryPlaceholder />;
+  return <DiscoveryScreen />;
 }
