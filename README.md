@@ -21,6 +21,12 @@ pnpm --filter mobile start
 
 Then press `i` (iOS simulator) or `a` (Android emulator) to open the app in Expo Go.
 
+### Shared Event Link smoke checklist
+
+1. Open an Event, tap **Share Event**, and copy its generated `exp://…/--/events/<id>` link.
+2. With Expo Go already open, open that link and confirm its Event details sheet appears.
+3. Force-quit Expo Go, open the same link, and confirm the details sheet appears after the cached or fresh Event Catalog loads.
+
 ## Design tokens
 
 The app is styled with NativeWind from the TimeLeft-derived design tokens, in `apps/mobile/theme/`:
