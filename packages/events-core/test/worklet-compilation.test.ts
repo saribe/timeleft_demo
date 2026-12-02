@@ -23,8 +23,12 @@ describe('Ingestion Pipeline worklet portability', () => {
     assert.match(output, /__workletHash/);
 
     // Loading the compiled module catches worklet helper ordering/TDZ failures.
-    // The one value import is supplied directly so this is a self-contained evaluation.
+    // Value imports are supplied or stripped so this is a self-contained evaluation.
     const evaluable = output
+      .replace(
+        /import\s*\{\s*foldName\s*\}\s*from\s*['"][^'"]+['"];\s*/,
+        'const foldName = (value) => value;\n',
+      )
       .replace(/import\s*\{\s*BOOKED_UNKNOWN\s*\}\s*from\s*['"][^'"]+['"];\s*/, 'const BOOKED_UNKNOWN = -1;\n')
       .replaceAll('export ', '');
     (globalThis as typeof globalThis & { global: typeof globalThis }).global = globalThis;
