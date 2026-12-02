@@ -74,4 +74,30 @@ describe('Telemetry port', () => {
       ],
     ]);
   });
+
+  test('records an ingestion span around the injected ingestion strategy', async () => {
+    const spans: string[] = [];
+    const { client } = scriptedHttp(ok(JSON.stringify([])));
+    const catalog = createEventCatalog(
+      {
+        http: client,
+        ingestion: inlineIngestion,
+        telemetry: {
+          logger: { emit() {} },
+          meter: { createCounter: () => ({ add() {} }) },
+          tracer: { startSpan: (name) => ({ end: () => void spans.push(name) }) },
+        },
+        ...emptyCache(),
+      },
+      { endpointUrl: ENDPOINT_URL },
+    );
+
+    const ready = new Promise<void>((resolve) => {
+      catalog.subscribe(() => catalog.getState().status === 'ready' && resolve());
+    });
+    catalog.start();
+    await ready;
+
+    assert.deepEqual(spans, ['events.ingestion']);
+  });
 });
