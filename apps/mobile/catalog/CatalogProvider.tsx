@@ -1,5 +1,5 @@
 import type { CatalogState, EventCatalog, EventView, Selection, StatusSummary } from '@timeleft/events-core';
-import { createContext, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, startTransition, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CatalogContext = createContext<EventCatalog | null>(null);
 
@@ -60,7 +60,7 @@ export function useEventQuery(selection: Selection): EventQueryAnswer | undefine
     if (version === undefined) return;
     let current = true;
     void catalog.query(selection).then(({ indexes, summary }) => {
-      if (current) setAnswer({ version, indexes: Array.from(indexes), summary });
+      if (current) startTransition(() => setAnswer({ version, indexes: Array.from(indexes), summary }));
     });
     return () => {
       current = false;
