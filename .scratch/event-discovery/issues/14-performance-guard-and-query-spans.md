@@ -8,6 +8,12 @@
 
 Spec: `.scratch/event-discovery/spec.md`
 
-- [ ] A benchmark command prints p50 and p95 for each step, and CI fails it on regression.
-- [ ] The recording telemetry fake receives query spans with result counts as attributes.
-- [ ] Benchmark code reuses the Project store's search-threading benchmark approach as prior art.
+- [x] A benchmark command prints p50 and p95 for each step, and CI fails it on regression.
+- [x] The recording telemetry fake receives query spans with result counts as attributes.
+- [x] Benchmark code reuses the Project store's search-threading benchmark approach as prior art.
+
+## Comments
+
+### 2026-12-02
+
+Implemented the Node benchmark over the pinned fixture and deterministic 10k catalog. It drives the Event Catalog public API, reports p50/p95 for ingestion and every search/filter/sort/Status Summary keystroke, and gates runner-calibrated p95 regressions with a 3× baseline margin. Query spans now carry `events.result_count`; ingestion spans remain recorded around every strategy invocation. `pnpm check` passed.

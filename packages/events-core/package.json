@@ -14,7 +14,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
     "lint": "eslint .",
-    "test": "node --test \"test/**/*.test.ts\""
+    "test": "node --test \"test/**/*.test.ts\"",
+    "bench": "node bench/query.bench.ts"
   },
   "devDependencies": {
     "@babel/core": "7.29.0",
