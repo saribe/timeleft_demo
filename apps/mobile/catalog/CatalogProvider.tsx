@@ -1,4 +1,4 @@
-import type { CatalogState, EventCatalog, EventView, QueryFacets, Selection, StatusSummary } from '@timeleft/events-core';
+import type { CatalogState, EventCatalog, EventView, QueryFacets, Selection } from '@timeleft/events-core';
 import { createContext, startTransition, use, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 const CatalogContext = createContext<EventCatalog | null>(null);
@@ -41,33 +41,53 @@ function useStatusVersion(): number | undefined {
   return useSyncExternalStore(catalog.subscribe, version, version);
 }
 
-export type EventQueryAnswer = { readonly indexes: readonly number[]; readonly summary: StatusSummary; readonly facets: QueryFacets };
+export type EventQueryAnswer = {
+  readonly indexes: readonly number[];
+  readonly happeningSoon: readonly number[];
+  readonly groups: readonly { readonly title: string; readonly indexes: readonly number[] }[];
+  readonly facets: QueryFacets;
+};
 
 /**
- * The Events of a Selection and its Status Summary, or `undefined` until the
+ * The Events of a Selection, or `undefined` until the
  * catalog is ready and the query has answered. While a newer query is pending
- * over the same catalog version, the previous answer stays, so the list
+ * over the same catalog version and City, the previous answer stays, so the list
  * doesn't flash when a filter changes or an Event changes status.
  * Pass a stable Selection.
  */
-export function useEventQuery(selection: Selection): EventQueryAnswer | undefined {
+export function useEventQuery(selection: Selection | undefined): EventQueryAnswer | undefined {
   const catalog = useCatalog();
   const version = useCatalogVersion();
   const statusVersion = useStatusVersion();
-  const [answer, setAnswer] = useState<{ version: number } & EventQueryAnswer>();
+  const [answer, setAnswer] = useState<{ catalog: EventCatalog; version: number; city: Selection['city'] } & EventQueryAnswer>();
+  const sameCity = selection && answer?.city.city === selection.city.city && answer.city.country === selection.city.country;
 
   useEffect(() => {
-    if (version === undefined) return;
+    if (version === undefined || !selection) return;
     let current = true;
-    void catalog.query(selection).then(({ indexes, summary, facets }) => {
-      if (current) startTransition(() => setAnswer({ version, indexes: Array.from(indexes), summary, facets }));
+    void catalog.query(selection).then(({ indexes, happeningSoon, groups, facets }) => {
+      if (current) {
+        startTransition(() =>
+          setAnswer({
+            catalog,
+            version,
+            city: selection.city,
+            indexes: Array.from(indexes),
+            happeningSoon: Array.from(happeningSoon),
+            groups: groups.map(({ title, indexes: groupIndexes }) => ({ title, indexes: Array.from(groupIndexes) })),
+            facets,
+          }),
+        );
+      }
     });
     return () => {
       current = false;
     };
   }, [catalog, version, statusVersion, selection]);
 
-  return answer && answer.version === version ? answer : undefined;
+  return answer && answer.catalog === catalog && answer.version === version && sameCity
+    ? answer
+    : undefined;
 }
 
 /** Re-reads the Event when a new Event Catalog is shown, since it can move indexes, or a status changes. */

@@ -1,7 +1,9 @@
 import type { EventView } from '@timeleft/events-core';
 import * as Linking from 'expo-linking';
+import { SymbolView } from 'expo-symbols';
 import { Pressable, Share, Text, View } from 'react-native';
 
+import { colors } from '@/theme/colors';
 import { eventTypeStyle } from '@/theme/event-types';
 
 import { STATUS_STYLES } from './event-status-style';
@@ -45,7 +47,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 /** The form-sheet content; data always comes from the Event Catalog repository's public lookup API. */
-export function EventDetails({ event, now }: { event: EventView; now: number }) {
+export function EventDetails({ event, now, onClose }: { event: EventView; now: number; onClose: () => void }) {
   const status = STATUS_STYLES[event.status].label;
   const style = eventTypeStyle(event.type);
   const booked = event.booked === null ? 'Booked unknown' : `${event.booked} of ${event.capacity} booked`;
@@ -58,6 +60,9 @@ export function EventDetails({ event, now }: { event: EventView; now: number }) 
   return (
     <View className="flex-1 justify-between bg-canvas px-screen-x pb-xl pt-lg">
       <View className="gap-sm">
+        <Pressable accessibilityRole="button" accessibilityLabel="Close Event details" onPress={onClose} className="self-end p-xs">
+          <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={colors.content.DEFAULT} size={24} />
+        </Pressable>
         <Text className="type-caption text-content-secondary">{style.label}</Text>
         <Text className="type-title-screen text-content">{style.label}</Text>
         <Detail label="Start Time" value={`${formatStartTime(event.startTime)} · ${relativeStart(event.startTime, now)}`} />

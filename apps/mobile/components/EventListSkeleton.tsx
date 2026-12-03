@@ -29,24 +29,9 @@ export function EventRowSkeleton() {
   );
 }
 
-/** Mirrors `StatusSummary`: the total, then one chip per Event Status. */
-function StatusSummarySkeleton() {
-  return (
-    <View className="gap-xs px-screen-x pb-xs pt-sm">
-      <Line heightClassName="h-lg" widthClassName="w-5xl" />
-      <View className="flex-row gap-xs">
-        {Array.from({ length: 4 }, (_, chip) => (
-          <View key={chip} className="h-badge flex-1 rounded-sm bg-skeleton" />
-        ))}
-      </View>
-    </View>
-  );
-}
-
 export function EventListSkeleton() {
   return (
     <View accessibilityLabel="Loading Events" accessibilityState={{ busy: true }} className="flex-1 bg-canvas">
-      <StatusSummarySkeleton />
       <View className="gap-xs px-screen-x">
         {Array.from({ length: PLACEHOLDER_ROWS }, (_, row) => (
           <EventRowSkeleton key={row} />

@@ -15,3 +15,8 @@ Replace the current discovery controls with a City-scoped discovery view: select
 - Fresh normal discovery clears ephemeral refinements; detail sheet round trips preserve search, types and scroll position.
 - Add discovery visual stories/baselines for all states named in the spec.
 
+## Comments
+
+- The City discovery implementation is included in the integration merge. An iOS simulator check confirmed that Event Type selection and scroll position survive an Event detail round trip.
+- A dedicated visual story for the detail-sheet round trip remains pending.
+

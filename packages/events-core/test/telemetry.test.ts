@@ -131,7 +131,7 @@ describe('Telemetry port', () => {
     });
     catalog.start();
     await ready;
-    await catalog.query({ search: 'dinner' });
+    await catalog.query({ city: { city: 'London', country: 'United Kingdom' }, search: 'dinner' });
 
     assert.deepEqual(spans, [
       { name: 'events.ingestion', attributes: { 'events.body_bytes': 2 } },

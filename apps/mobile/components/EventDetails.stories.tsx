@@ -15,7 +15,7 @@ import { EventDetails, EventUnavailable } from './EventDetails';
 const meta = {
   title: 'Discovery/Event Details',
   component: EventDetails,
-  args: { now: Date.UTC(2027, 8, 24, 12) },
+  args: { now: Date.UTC(2027, 8, 24, 12), onClose: () => {} },
 } satisfies Meta<typeof EventDetails>;
 
 export default meta;

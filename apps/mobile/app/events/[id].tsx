@@ -19,5 +19,5 @@ export default function EventDetailsRoute() {
   if (!event && state.status === 'ready' && state.revalidating) return <EventListSkeleton />;
   if (!event) return <EventUnavailable onBrowse={() => router.dismissTo('/')} />;
 
-  return <EventDetails event={event} now={openedAt} />;
+  return <EventDetails event={event} now={openedAt} onClose={() => router.dismissTo('/')} />;
 }

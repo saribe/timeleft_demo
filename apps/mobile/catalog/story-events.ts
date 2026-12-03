@@ -101,6 +101,20 @@ export const pastRun: EventView = {
   status: 'past',
 };
 
+const happeningSoonOther: EventView = {
+  id: 'evt_207',
+  type: 'other',
+  startTime: Date.now() + 24 * 60 * 60_000,
+  durationMs: 2 * 60 * 60_000,
+  zone: 'Soho',
+  ...london,
+  capacity: 10,
+  booked: 3,
+  spotsLeft: 7,
+  full: false,
+  status: 'upcoming',
+};
+
 export const browseEvents: readonly EventView[] = [
   pastRun,
   liveDinner,
@@ -115,4 +129,5 @@ export const browseEvents: readonly EventView[] = [
   { id: 'evt_204', type: 'drink', startTime: Date.UTC(2027, 9, 3, 20, 0), durationMs: 2 * 60 * 60_000, zone: 'Soho', ...london, capacity: 0, booked: 0, spotsLeft: 0, full: true, status: 'upcoming' },
   { id: 'evt_205', type: 'run', startTime: Date.UTC(2027, 9, 4, 7, 30), durationMs: 60 * 60_000, zone: 'Hackney', ...london, capacity: 25, booked: 9, spotsLeft: 16, full: false, status: 'upcoming' },
   { id: 'evt_206', type: 'dinner', startTime: Date.UTC(2027, 9, 5, 19, 30), durationMs: 3 * 60 * 60_000, zone: 'Bastille', ...paris, capacity: 6, booked: 2, spotsLeft: 4, full: false, status: 'upcoming' },
+  happeningSoonOther,
 ];

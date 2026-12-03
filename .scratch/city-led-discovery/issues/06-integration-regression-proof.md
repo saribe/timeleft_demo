@@ -13,3 +13,9 @@ Run the complete repository, application and visual-regression suites against th
 - No removed discovery control or Status Summary remains reachable through normal discovery.
 - Document the exact verification commands and results in this ticket’s comments.
 
+## Comments
+
+- `pnpm check` passed on the resolved integration merge, including 85 visual checks and the City-scoped benchmark.
+- `pnpm --dir .worktrees/city-led-discovery-integration/apps/mobile exec expo start --offline --port 8089` launched the integration app in Expo Go on iOS. The user confirmed that Event Type selection and scroll position survive an Event detail round trip.
+- The dedicated detail-sheet round-trip visual story and native warm/cold Shared Event Link smoke checks remain pending.
+

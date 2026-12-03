@@ -14,3 +14,8 @@ Wire navigation so normal discovery requires a valid persisted City Selection an
 - Leaving a Shared Event Link with no saved selection requires Find city before normal discovery.
 - Detail return behavior remains intact.
 
+## Comments
+
+- Routing changes are included in the integration merge. A browser navigation check for the Shared Event Link passed before the optional browser navigation suite was dropped.
+- Native warm and cold Shared Event Link smoke checks remain pending.
+

@@ -1,13 +1,13 @@
 import { countIssues, reportIssues, type DataQualityIssueCounts } from './data-quality.ts';
 import { cityCatalog, findCities, type CityCatalogEntry, type CitySelection } from './city-catalog.ts';
-import { nextStatusChange } from './event-status.ts';
+import { eventStatus, nextStatusChange } from './event-status.ts';
 import { eventView, type EventView } from './event-view.ts';
 import { cachingHeaders, freshUntil, validatorsOf } from './freshness.ts';
 import { searchWords } from './name-matcher.ts';
 import type { CachedResponse, EventCatalogConfig, EventCatalogPorts } from './ports.ts';
 import { createForegroundSyncScheduler, type ForegroundSyncScheduler } from './sync-scheduler.ts';
 import { consoleTelemetry } from './telemetry.ts';
-import { EMPTY_QUERY_FACETS, EMPTY_STATUS_SUMMARY, runQuery, type QueryResult, type Selection } from './query.ts';
+import { EMPTY_QUERY_RESULT, runQuery, type QueryResult, type Selection } from './query.ts';
 import type { ShapedDataset } from './shaped-dataset.ts';
 
 export type CatalogState =
@@ -20,7 +20,7 @@ export type CatalogState =
       readonly dataQualityIssues: DataQualityIssueCounts;
       /** Changes only when a different Event Catalog is shown, so a 304 leaves query results valid. */
       readonly catalogVersion: number;
-      /** Changes each time an Event changes status as time passes; re-query and re-read Event views when it does. */
+      /** Changes when time-dependent discovery results may have changed. */
       readonly statusVersion: number;
       /** When the shown Event Catalog was last fetched or confirmed unchanged by the server. */
       readonly lastUpdatedAt: number;
@@ -41,8 +41,8 @@ export type EventCatalog = {
    * passes; read the new state with `getState`.
    */
   subscribe(listener: () => void): () => void;
-  /** The Events of the Selection, as of now, with its Status Summary. */
-  query(selection?: Selection): Promise<QueryResult>;
+  /** The visible Events of the City Selection, as of now. */
+  query(selection: Selection): Promise<QueryResult>;
   /** The Event at an index from the latest query, valid until the state changes. */
   event(index: number): EventView;
   /** The currently published Event with this id, including ones excluded from the active Selection. */
@@ -56,7 +56,7 @@ export type EventCatalog = {
 /** Platform timers overflow past a signed 32-bit delay. */
 const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
-const NO_EVENTS: QueryResult = { indexes: new Int32Array(0), summary: EMPTY_STATUS_SUMMARY, facets: EMPTY_QUERY_FACETS };
+const NO_EVENTS: QueryResult = EMPTY_QUERY_RESULT;
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -69,7 +69,7 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   let state: CatalogState = { status: 'empty' };
   /** The shown Event Catalog and the response it came from; both set, or neither. */
   let shown: { dataset: ShapedDataset; response: CachedResponse; version: number } | undefined;
-  let previousSearch: { readonly words: readonly string[]; readonly candidates: Int32Array } | undefined;
+  let previousSearch: { readonly words: readonly string[]; readonly candidates: Int32Array; readonly city: CitySelection } | undefined;
   /** An absent Event id gets one forced revalidation, so a Shared Event Link cannot cause a refresh loop. */
   const revalidatedMissingIds = new Set<string>();
   let versions = 0;
@@ -82,12 +82,42 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
   let statusVersion = 0;
   let cancelStatusTimer = () => {};
 
-  /** Re-announces the ready state whenever an Event changes status, so listeners re-query. */
+  /** Re-announces the ready state when time-dependent discovery results may change. */
   function trackStatuses() {
     cancelStatusTimer();
     if (!shown) return;
-    const changeAt = nextStatusChange(shown.dataset, ports.clock.now());
-    if (changeAt === undefined) return;
+    const now = ports.clock.now();
+    const dataset = shown.dataset;
+    let changeAt = nextStatusChange(dataset, now) ?? Number.POSITIVE_INFINITY;
+    let hasVisibleEvents = false;
+    for (let index = 0; index < dataset.count; index++) {
+      const status = eventStatus(dataset, index, now);
+      if (status !== 'upcoming' && status !== 'live') continue;
+      hasVisibleEvents = true;
+      if (status === 'upcoming') {
+        const railEntry = (dataset.startTime[index] ?? 0) - 72 * 60 * 60_000 + 1;
+        if (railEntry > now) changeAt = Math.min(changeAt, railEntry);
+      }
+    }
+    if (hasVisibleEvents) {
+      if (!ports.calendar?.timeZone) {
+        const midnight = new Date(now);
+        midnight.setHours(24, 0, 0, 0);
+        changeAt = Math.min(changeAt, midnight.getTime());
+      } else {
+        const formatter = new Intl.DateTimeFormat('en-US', { timeZone: ports.calendar.timeZone, year: 'numeric', month: 'numeric', day: 'numeric' });
+        const today = formatter.format(now);
+        let lower = now;
+        let upper = now + 36 * 60 * 60_000;
+        while (upper - lower > 1) {
+          const middle = Math.floor((lower + upper) / 2);
+          if (formatter.format(middle) === today) lower = middle;
+          else upper = middle;
+        }
+        changeAt = Math.min(changeAt, upper);
+      }
+    }
+    if (!Number.isFinite(changeAt)) return;
     cancelStatusTimer = ports.clock.setTimeout(
       () => {
         if (ports.clock.now() >= changeAt && state.status === 'ready') {
@@ -276,7 +306,11 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async query(selection = {}) {
+    async query(selection) {
+      if (typeof selection?.city?.city !== 'string' || !selection.city.city.trim() ||
+          typeof selection.city.country !== 'string' || !selection.city.country.trim()) {
+        throw new TypeError('A country-qualified City Selection is required');
+      }
       if (!shown) return NO_EVENTS;
       const span = telemetry.tracer?.startSpan('events.query');
       try {
@@ -284,10 +318,11 @@ export function createEventCatalog(ports: EventCatalogPorts, config: EventCatalo
         const prior = previousSearch;
         const narrowed =
           prior !== undefined &&
+          prior.city.city === selection.city.city && prior.city.country === selection.city.country &&
           words.length >= prior.words.length &&
-          prior.words.every((word, index) => words[index]?.startsWith(word));
-        const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined);
-        previousSearch = { words, candidates: result.searchCandidates };
+          prior.words.every((word, index) => words[index] === word || ((words[index]?.length ?? 0) < 4 && words[index]?.startsWith(word)));
+        const result = runQuery(shown.dataset, selection, ports.clock.now(), narrowed ? prior?.candidates : undefined, ports.calendar);
+        previousSearch = { words, candidates: result.searchCandidates, city: selection.city };
         span?.setAttribute?.('events.result_count', result.indexes.length);
         return result;
       } finally {

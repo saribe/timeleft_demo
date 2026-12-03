@@ -20,15 +20,15 @@ type RawEvent = {
 };
 
 const KEYSTROKES = [
-  'p', 'pa', 'par', 'pari', 'paris', 'paris d', 'paris di', 'paris din', 'paris dinn', 'paris dinner',
-  'z', 'zu', 'zur', 'zuri', 'zurich', 's', 'sa', 'sao', 'sao p', 'sao pau', 'malasana', 'lavapies', 'dinr', 'brooklin',
+  '', 'd', 'di', 'din', 'dinn', 'dinner', 'dr', 'dri', 'drink',
+  'r', 'ri', 'riv', 'rive', 's', 'so', 'soh', 'soho', 'dinr', 'not found',
 ];
 
 const SELECTIONS: readonly Selection[] = [
-  { statuses: ['upcoming', 'live'] },
-  { city: 'Paris', statuses: ['upcoming', 'live'] },
-  { city: 'Paris', types: ['dinner'], statuses: ['upcoming'], spotsLeftOnly: true, sort: 'spots-left' },
-  { sort: 'popular' },
+  { city: { city: 'Paris', country: 'France' } },
+  { city: { city: 'Paris', country: 'France' }, types: ['dinner'] },
+  { city: { city: 'London', country: 'United Kingdom' } },
+  { city: { city: 'London', country: 'United Kingdom' }, types: ['drink', 'dinner'] },
 ];
 
 function percentile(values: readonly number[], percentileValue: number): number {
@@ -117,15 +117,23 @@ async function runWorkload(label: string, body: string): Promise<readonly Statis
   });
   const catalog = await catalogFor(body);
   for (const selection of SELECTIONS) for (const keystroke of KEYSTROKES) await catalog.query({ ...selection, search: keystroke });
-  const query = await samples(async () => {
+  const query: number[] = [];
+  let populated = 0;
+  for (let iteration = 0; iteration < 3; iteration++) {
     for (const selection of SELECTIONS) {
-      for (const keystroke of KEYSTROKES) await catalog.query({ ...selection, search: keystroke });
+      for (const keystroke of KEYSTROKES) {
+        const startedAt = performance.now();
+        const result = await catalog.query({ ...selection, search: keystroke });
+        query.push(performance.now() - startedAt);
+        if (result.indexes.length > 0) populated++;
+      }
     }
-  }, SELECTIONS.length * KEYSTROKES.length);
+  }
   catalog.stop();
+  if (populated < query.length / 4) throw new Error(`${label} benchmark has too few populated query results`);
   return [
     statistics(`${label} ingestion`, ingestion),
-    statistics(`${label} keystroke(search+filter+sort+summary)`, query),
+    statistics(`${label} city discovery query`, query),
   ];
 }
 
