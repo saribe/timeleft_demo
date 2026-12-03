@@ -39,17 +39,20 @@ Lint fails if a component or screen names a font family or a raw colour.
 
 ## Checks
 
-One command runs the automated typecheck, lint, tests, benchmark and visual regression tests:
+One command runs the automated typecheck, lint, unit tests, portability suites,
+visual regression tests and benchmark:
 
 ```sh
 pnpm check
 ```
 
-It fails on any screenshot diff or performance regression. The individual automated steps are `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm test:visual` and `pnpm bench`.
+It fails on any screenshot diff or performance regression. The individual
+automated steps are `pnpm typecheck`, `pnpm lint`, `pnpm test`,
+`pnpm test:deno`, `pnpm test:browser`, `pnpm test:visual` and `pnpm bench`.
 
 ### Performance guard (ADR-0017)
 
-`pnpm bench` runs the real Event Catalog API under Node against the pinned 1,200-Event fixture and a deterministic synthetic 10,000-Event catalog. It reports p50 and p95 for ingestion and individual City-scoped discovery queries, including populated lists, Event Type and Zone searches, and empty results. The command is part of `pnpm check`.
+The benchmark is a repeatable performance check, not a correctness test: it measures how long the real Event Catalog API takes to ingest and query representative catalogs. `pnpm bench` runs it under Node against the pinned 1,200-Event fixture and a deterministic synthetic 10,000-Event catalog. It reports p50 (typical) and p95 (slower-tail) timings for ingestion and City-scoped discovery queries, including populated lists, Event Type and Zone searches, and empty results. The command is part of `pnpm check`.
 
 The guard normalizes p95 values against a fixed CPU calibration loop before comparing them with a committed baseline. That makes the failure boundary scale with the CI runner instead of asserting raw wall-clock timings. The limits retain a 3× margin over the recorded baseline to avoid noisy failures; they are a regression signal, not a substitute for device measurements.
 
@@ -57,7 +60,7 @@ Move queries off the JavaScript thread when a reference low-end device has more 
 
 ### Visual regression (ADR-0015)
 
-Every Storybook story in `apps/mobile/components/**/*.stories.tsx` is rendered through React Native Web and compared with its baseline in `apps/mobile/visual/__screenshots__/`. Baselines are only valid when produced inside the pinned Docker image (`apps/mobile/visual/Dockerfile`), so both checking and updating run there:
+Every Storybook story in `apps/mobile/components/**/*.stories.tsx` is rendered through React Native Web and compared with its baseline in the [committed VRT screenshots](apps/mobile/visual/__screenshots__/). Baselines are only valid when produced inside the pinned Docker image (`apps/mobile/visual/Dockerfile`), so both checking and updating run there:
 
 ```sh
 pnpm test:visual          # compare against the committed baselines
@@ -112,7 +115,9 @@ receive a neutral fallback (ADR-[0014](docs/adr/0014-open-event-type-vocabulary.
 
 ## Testing rationale
 
-Behavior is tested at two seams
+Testing was prioritized around the shared Event Catalog behavior and visible
+UI states, where a regression would affect many screens or users. Behavior is
+tested at two seams
 (ADR-[0020](docs/adr/0020-two-test-seams.md)):
 
 1. The Event Catalog public API is tested with real payload fixtures and fake
@@ -128,6 +133,20 @@ The adapter contract suites cover filesystem, memory, browser and worker
 implementations where their runners can execute them. Deno and browser are
 portability proofs, not additional shipped app targets
 (ADR-[0021](docs/adr/0021-supported-platforms-scope.md)).
+
+With more time, add focused component tests for navigation and scroll
+restoration, and verify the Expo Go flows on iOS and Android devices. The
+automated suites do not replace those manual checks.
+
+## Development process
+
+Work began by capturing the brief and assumptions in `.scratch/` specs, then
+refining them through a plain-language grill session. The resulting decisions
+were recorded as scoped issues and implementation tickets, which were worked
+through in dependency order. Each feature was implemented against its issue,
+with relevant ADRs recording durable architecture choices; tests and this
+README were updated as part of delivery. The issue notes live under
+`.scratch/event-discovery/` and `.scratch/city-led-discovery/`.
 
 ## Ambiguities and limitations
 
