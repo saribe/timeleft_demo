@@ -41,7 +41,7 @@ function StatusBadge({ status }: { status: EventView['status'] }) {
   );
 }
 
-function EventRowContent({ event, showCity, onPress }: { event: EventView; showCity: boolean; onPress?: () => void }) {
+export function EventRowContent({ event, showCity = false, onPress }: { event: EventView; showCity?: boolean; onPress?: () => void }) {
   const spots = availability(event);
   const cancelled = event.status === 'cancelled';
   return (

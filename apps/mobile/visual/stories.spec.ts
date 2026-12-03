@@ -41,10 +41,49 @@ test('discovery Event Type pills combine selections and keep City-wide counts st
   await expect(page.getByText('Drink', { exact: true }).first()).toBeVisible();
 });
 
+test('discovery Event Type pills display their City-wide counts', async ({ page }) => {
+  await page.goto('/iframe.html?id=discovery-screen--event-list&viewMode=story');
+  await expect(page.getByRole('checkbox', { name: 'Dinner, 2 Events' })).toContainText('2');
+});
+
+test('discovery Event Type pills are alphabetized by their displayed labels', async ({ page }) => {
+  await page.goto('/iframe.html?id=discovery-screen--event-list&viewMode=story');
+  await expect(page.getByRole('checkbox', { name: 'Dinner, 2 Events' })).toBeVisible();
+  const labels = await page.getByRole('checkbox').allTextContents();
+  expect(labels).toEqual([...labels].sort((left, right) => left.localeCompare(right)));
+});
+
 test('discovery search does not match the selected City name', async ({ page }) => {
   await page.goto('/iframe.html?id=discovery-screen--event-list&viewMode=story');
+  await page.getByRole('button', { name: 'Search events' }).click();
   await page.getByRole('textbox', { name: 'Search Events' }).fill('London');
   await expect(page.getByRole('heading', { name: 'No Events match your search and Event Types' })).toBeVisible();
+});
+
+test('background revalidation keeps the loaded Events on screen', async ({ page }) => {
+  await page.addInitScript(() => {
+    const observedWindow = window as Window & { loadingEventsShown?: boolean };
+    observedWindow.loadingEventsShown = false;
+    const observer = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        for (const node of mutation.addedNodes) {
+          if (node instanceof HTMLElement && (node.getAttribute('aria-label') === 'Loading Events' || node.querySelector('[aria-label="Loading Events"]'))) {
+            observedWindow.loadingEventsShown = true;
+          }
+        }
+      }
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  });
+  await page.goto('/iframe.html?id=discovery-screen--background-refresh&viewMode=story');
+  await expect(page.getByRole('heading', { name: 'Happening Soon' })).toBeVisible();
+  await page.evaluate(() => { (window as Window & { loadingEventsShown?: boolean }).loadingEventsShown = false; });
+  await page.getByRole('button', { name: 'Refresh data' }).click();
+  await expect(page.getByText('Catalog version 2')).toBeVisible();
+  await page.waitForTimeout(350);
+  await expect(page.getByLabel('Loading Events')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as Window & { loadingEventsShown?: boolean }).loadingEventsShown)).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Happening Soon' })).toBeVisible();
 });
 
 test('Happening Soon Events also remain in the complete grouped list', async ({ page }) => {
@@ -64,7 +103,7 @@ test('discovery omits Happening Soon when no Events start in the next 72 hours',
 test('selected City opens Find City and Cancel preserves discovery refinements', async ({ page }) => {
   await page.goto('/iframe.html?id=discovery-screen--filtered-sections&viewMode=story');
   await page.getByRole('button', { name: 'Change city from London, United Kingdom' }).click();
-  await expect(page.getByText('Find city', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Meet people around the world/ })).toBeVisible();
   await page.getByRole('radio', { name: /^Paris, France,/ }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
 
@@ -78,6 +117,23 @@ test('selected City opens Find City and Cancel preserves discovery refinements',
 test('City radios announce their Event Counts', async ({ page }) => {
   await page.goto('/iframe.html?id=discovery-find-city--initial&viewMode=story');
   await expect(page.getByRole('radio', { name: /^London, United Kingdom, \d+ Events?$/ })).toBeVisible();
+});
+
+test('Chat is an explicit painted door', async ({ page }) => {
+  await page.goto('/iframe.html?id=app-chat--not-implemented&viewMode=story');
+  await expect(page.getByRole('heading', { name: 'Not implemented' })).toBeVisible();
+});
+
+test('booking actions show a Not implemented toast', async ({ page }) => {
+  await page.goto('/iframe.html?id=app-events--empty&viewMode=story');
+  await page.getByRole('button', { name: 'Book my spot' }).click();
+  await expect(page.getByText('Not implemented', { exact: true })).toBeVisible();
+});
+
+test('notification bell shows a Not implemented toast', async ({ page }) => {
+  await page.goto('/iframe.html?id=discovery-screen--event-list&viewMode=story');
+  await page.getByRole('button', { name: 'Notifications' }).click();
+  await expect(page.getByText('Not implemented', { exact: true })).toBeVisible();
 });
 
 test('a failed City save keeps the draft open and preserves the previous City', async ({ page }) => {
@@ -104,12 +160,12 @@ test('discovery requires a new City when the saved City disappears from the cata
   await page.goto('/iframe.html?id=discovery-screen--removed-city&viewMode=story');
   await expect(page.getByRole('button', { name: 'Change city from London, United Kingdom' })).toBeVisible();
   await page.getByRole('button', { name: 'Refresh catalog' }).click();
-  await expect(page.getByText('Find city', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Meet people around the world/ })).toBeVisible();
 });
 
 test('discovery requires a City when the saved City is absent at startup', async ({ page }) => {
   await page.goto('/iframe.html?id=discovery-screen--empty&viewMode=story');
-  await expect(page.getByRole('heading', { name: 'Find city' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Meet people around the world/ })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Search Events' })).toHaveCount(0);
 });
 
@@ -148,7 +204,7 @@ test('confirming the current City clears search and Event Type refinements', asy
 
 test('empty discovery can clear search without changing City or Event Type', async ({ page }) => {
   await page.goto('/iframe.html?id=discovery-screen--no-results-with-recovery&viewMode=story');
-  await page.getByRole('button', { name: 'Clear search' }).click();
+  await page.getByRole('button', { name: 'Clear search' }).first().click();
 
   await expect(page.getByRole('textbox', { name: 'Search Events' })).toHaveValue('');
   await expect(page.getByRole('checkbox', { name: /Dinner/ })).toHaveAttribute('aria-checked', 'true');

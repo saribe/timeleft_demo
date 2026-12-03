@@ -46,13 +46,14 @@ export type EventQueryAnswer = {
   readonly happeningSoon: readonly number[];
   readonly groups: readonly { readonly title: string; readonly indexes: readonly number[] }[];
   readonly facets: QueryFacets;
+  readonly events: ReadonlyMap<number, EventView>;
 };
 
 /**
  * The Events of a Selection, or `undefined` until the
  * catalog is ready and the query has answered. While a newer query is pending
- * over the same catalog version and City, the previous answer stays, so the list
- * doesn't flash when a filter changes or an Event changes status.
+ * over the same City, the previous answer stays as a snapshot, so the list
+ * doesn't flash while filters, Event status, or a background refresh are recomputed.
  * Pass a stable Selection.
  */
 export function useEventQuery(selection: Selection | undefined): EventQueryAnswer | undefined {
@@ -67,6 +68,11 @@ export function useEventQuery(selection: Selection | undefined): EventQueryAnswe
     let current = true;
     void catalog.query(selection).then(({ indexes, happeningSoon, groups, facets }) => {
       if (current) {
+        const eventIndexes: number[] = [...new Set([
+          ...Array.from(indexes),
+          ...Array.from(happeningSoon),
+          ...groups.flatMap(({ indexes: groupIndexes }) => Array.from(groupIndexes)),
+        ])];
         startTransition(() =>
           setAnswer({
             catalog,
@@ -76,6 +82,7 @@ export function useEventQuery(selection: Selection | undefined): EventQueryAnswe
             happeningSoon: Array.from(happeningSoon),
             groups: groups.map(({ title, indexes: groupIndexes }) => ({ title, indexes: Array.from(groupIndexes) })),
             facets,
+            events: new Map<number, EventView>(eventIndexes.map((index) => [index, catalog.event(index)])),
           }),
         );
       }
@@ -85,7 +92,7 @@ export function useEventQuery(selection: Selection | undefined): EventQueryAnswe
     };
   }, [catalog, version, statusVersion, selection]);
 
-  return answer && answer.catalog === catalog && answer.version === version && sameCity
+  return answer && sameCity
     ? answer
     : undefined;
 }

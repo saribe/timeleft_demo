@@ -3,6 +3,7 @@ import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import '../global.css';
 import { appCatalog } from '@/catalog/app-catalog';
@@ -63,15 +64,23 @@ function RootLayoutNav() {
 
   return (
     <CatalogProvider catalog={appCatalog}>
-      <ThemeProvider value={navigationTheme}>
-        <Stack>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen
-            name="events/[id]"
-            options={{ headerShown: false, presentation: 'formSheet', sheetAllowedDetents: [0.75] }}
-          />
-        </Stack>
-      </ThemeProvider>
+      <SafeAreaProvider>
+        <ThemeProvider value={navigationTheme}>
+          <Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="events/[id]"
+              options={{
+                headerShown: false,
+                presentation: 'transparentModal',
+                animation: 'none',
+                gestureEnabled: true,
+              }}
+            />
+            <Stack.Screen name="city" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+          </Stack>
+        </ThemeProvider>
+      </SafeAreaProvider>
     </CatalogProvider>
   );
 }

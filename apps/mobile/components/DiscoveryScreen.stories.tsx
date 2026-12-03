@@ -51,6 +51,55 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const EventList: Story = { args: { catalog: readyCatalog(browseEvents), city: 'London' } };
+export const BackgroundRefresh: Story = {
+  args: { catalog: readyCatalog(browseEvents), city: 'London' },
+  render: () => {
+    function BackgroundRefreshStory() {
+      const [runtime] = useState(() => {
+        const base = readyCatalog(browseEvents);
+        let currentState = base.getState();
+        const listeners = new Set<() => void>();
+        const catalog = {
+          ...base,
+          getState: () => currentState,
+          subscribe(listener: () => void) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+          async query(selection: Parameters<EventCatalog['query']>[0]) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            return base.query(selection);
+          },
+        } satisfies EventCatalog;
+        return {
+          catalog,
+          refresh() {
+            if (currentState.status === 'ready') currentState = {
+              ...currentState,
+              catalogVersion: currentState.catalogVersion + 1,
+              statusVersion: currentState.statusVersion + 1,
+            };
+            listeners.forEach((listener) => listener());
+          },
+        };
+      });
+      const [cityPreference] = useState(() => createMemoryCityPreference({ city: 'London', country: 'United Kingdom' }));
+      const [version, setVersion] = useState(1);
+      return (
+        <View className="flex-1">
+          <Pressable accessibilityRole="button" className="p-sm" onPress={() => { runtime.refresh(); setVersion((current) => current + 1); }}>
+            <Text>Refresh data</Text>
+          </Pressable>
+          <Text>Catalog version {version}</Text>
+          <CatalogProvider catalog={runtime.catalog}>
+            <DiscoveryScreen cityPreference={cityPreference} />
+          </CatalogProvider>
+        </View>
+      );
+    }
+    return <BackgroundRefreshStory />;
+  },
+};
 export const HappeningSoonWithGroupedDuplicate: Story = { args: { catalog: readyCatalog(browseEvents), city: 'London' } };
 export const NoHappeningSoon: Story = {
   args: {
