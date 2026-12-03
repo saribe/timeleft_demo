@@ -30,17 +30,15 @@ export function createDeviceCityPreference(
       }
     },
     async setCity(city) {
-      try {
-        if (!city) {
-          if (preference.exists) preference.delete();
-          return;
-        }
-        directory.create({ intermediates: true, idempotent: true });
-        preference.create({ overwrite: true });
-        await preference.write(JSON.stringify(city));
-      } catch {
-        // Preferences are a convenience and must never block discovery.
+      if (!city) {
+        if (preference.exists) preference.delete();
+        return;
       }
+      directory.create({ intermediates: true, idempotent: true });
+      const temporary = new File(directory, 'selected-city.txt.tmp');
+      temporary.create({ overwrite: true });
+      await temporary.write(JSON.stringify(city));
+      await temporary.move(preference, { overwrite: true });
     },
   };
 }

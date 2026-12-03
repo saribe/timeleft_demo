@@ -237,7 +237,7 @@ describe('Event Catalog repository: Data Quality Issues in the real catalog', ()
 });
 
 async function ids(catalog: EventCatalog): Promise<string[]> {
-  const { indexes } = await catalog.query();
+  const { indexes } = await catalog.query({ city: { city: 'London', country: 'United Kingdom' } });
   return Array.from(indexes, (index) => catalog.event(index).id);
 }
 
@@ -264,8 +264,7 @@ async function readyCatalog(body: string) {
 }
 
 async function viewById(catalog: EventCatalog, id: string): Promise<EventView> {
-  const { indexes } = await catalog.query();
-  const view = Array.from(indexes, (index) => catalog.event(index)).find((event) => event.id === id);
+  const view = catalog.lookup(id);
   assert.ok(view, `no Event ${id} in the query result`);
   return view;
 }

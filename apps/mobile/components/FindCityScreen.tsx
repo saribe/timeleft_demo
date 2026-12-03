@@ -26,8 +26,9 @@ function CityRow({
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      accessibilityLabel={`${selection.city}, ${selection.country}`}
+      accessibilityState={{ checked: selected }}
+      aria-checked={selected}
+      accessibilityLabel={`${selection.city}, ${selection.country}, ${entry.eventCount} Event${entry.eventCount === 1 ? '' : 's'}`}
       className="flex-row items-center gap-sm border-b-thin border-line px-screen-x py-md"
       onPress={() => onSelect(selection)}
     >
@@ -49,10 +50,12 @@ export function FindCityScreen({
   cityPreference = deviceCityPreference,
   initialSearch = '',
   onConfirm,
+  onCancel,
 }: {
   cityPreference?: CityPreferenceStore;
   initialSearch?: string;
   onConfirm?: (selection: CitySelection) => void;
+  onCancel?: () => void;
 }) {
   const catalog = useCatalog();
   const state = useCatalogState();
@@ -60,6 +63,8 @@ export function FindCityScreen({
   const [savedCity, setSavedCity] = useState<CitySelection>();
   const [draft, setDraft] = useState<CitySelection>();
   const [loaded, setLoaded] = useState(false);
+  const [saveError, setSaveError] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (state.status !== 'ready') return;
@@ -68,6 +73,10 @@ export function FindCityScreen({
       if (!active) return;
       setSavedCity(selection);
       setDraft(selection);
+      setLoaded(true);
+    }).catch(() => {
+      if (!active) return;
+      setSaveError(true);
       setLoaded(true);
     });
     return () => {
@@ -78,9 +87,17 @@ export function FindCityScreen({
   const cities = catalog.findCities(search, savedCity);
   const selectedCityIsVisible = cities.some((entry) => sameCity(draft, entry.selection));
   const confirm = async () => {
-    if (!draft || !selectedCityIsVisible) return;
-    await cityPreference.setCity(draft);
-    onConfirm?.(draft);
+    if (!draft || !selectedCityIsVisible || saving) return;
+    setSaving(true);
+    setSaveError(false);
+    try {
+      await cityPreference.setCity(draft);
+      onConfirm?.(draft);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (state.status === 'error') return <CatalogError onRetry={catalog.refresh} />;
@@ -89,9 +106,16 @@ export function FindCityScreen({
   return (
     <View className="flex-1 bg-canvas">
       <View className="gap-sm px-screen-x py-md">
-        <Text accessibilityRole="header" className="type-title-section text-content">
-          Find city
-        </Text>
+        <View className="flex-row items-center justify-between">
+          <Text accessibilityRole="header" className="type-title-section text-content">
+            Find city
+          </Text>
+          {savedCity && onCancel ? (
+            <Pressable accessibilityRole="button" onPress={onCancel}>
+              <Text className="type-link text-content">Cancel</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <TextInput
           accessibilityLabel="Find city"
           className="rounded-md bg-surface px-md py-sm text-body text-ink"
@@ -106,10 +130,11 @@ export function FindCityScreen({
         ))}
       </ScrollView>
       <View className="border-t-thin border-line px-screen-x py-md">
+        {saveError ? <Text accessibilityRole="alert" className="type-caption text-content">Could not save your city. Please try again.</Text> : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: !selectedCityIsVisible }}
-          disabled={!selectedCityIsVisible}
+          accessibilityState={{ disabled: !selectedCityIsVisible || saving }}
+          disabled={!selectedCityIsVisible || saving}
           className={`items-center rounded-md px-md py-sm ${selectedCityIsVisible ? 'bg-accent' : 'bg-surface'}`}
           onPress={() => void confirm()}
         >

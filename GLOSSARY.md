@@ -87,12 +87,8 @@ A defect in a published **Event** record that was either repaired or caused the 
 _Avoid_: Bad data, corruption, validation error
 
 **Selection**:
-The **Location**, search text and filters a member currently has applied to the list of **Events**.
+The Country-qualified **City**, search text and **Event Types** a member currently has applied to the list of **Events**.
 _Avoid_: Scope, query, view
-
-**Status Summary**:
-The total number of **Events** in the current **Selection** and the count per **Event Status**, ignoring any status filter, shown at the top of the discovery screen.
-_Avoid_: Stats, dashboard, KPIs
 
 **Shared Event Link**:
 A link that identifies one **Event** and opens it directly in the app.

@@ -139,7 +139,7 @@ describe('Event Catalog repository: warm start from the cache', () => {
     );
     assert.equal(http.requests.length, 0);
     assert.equal(state.lastUpdatedAt, FIRST_LAUNCH);
-    assert.ok((await catalog.query()).summary.total > 1000);
+    assert.ok(state.eventCount > 1000);
   });
 
   test('past max-age, it shows the cached Event Catalog while revalidating with its ETag and Last-Modified', async () => {
@@ -210,7 +210,7 @@ describe('Event Catalog repository: warm start from the cache', () => {
 
     assert.equal(state.eventCount, 2);
     assert.equal(ingestion.runs, 2);
-    const { indexes } = await catalog.query();
+    const { indexes } = await catalog.query({ city: { city: 'London', country: 'United Kingdom' } });
     assert.deepEqual(
       Array.from(indexes, (index) => catalog.event(index).id),
       ['evt_new_1', 'evt_new_2'],
@@ -306,7 +306,7 @@ describe('Event Catalog repository: offline', () => {
 
     assert.equal(state.offline, true);
     assert.equal(state.lastUpdatedAt, FIRST_LAUNCH);
-    assert.ok((await catalog.query()).summary.total > 1000);
+    assert.ok(state.eventCount > 1000);
   });
 
   test('a later successful revalidation clears the offline mark', async () => {

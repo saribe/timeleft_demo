@@ -1,6 +1,6 @@
 {
   "pinned-1200 ingestion": 40,
-  "pinned-1200 keystroke(search+filter+sort+summary)": 7,
+  "pinned-1200 city discovery query": 7,
   "synthetic-10k ingestion": 275,
-  "synthetic-10k keystroke(search+filter+sort+summary)": 40
+  "synthetic-10k city discovery query": 40
 }

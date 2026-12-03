@@ -6,31 +6,13 @@ import {
   type CitySelection,
   type DataQualityIssueCounts,
   type EventCatalog,
-  type EventStatus,
   type EventView,
-  type QueryFacets,
-  type Selection,
-  type StatusSummary,
 } from '@timeleft/events-core';
 
 /** A repository with a fixed state and Events, for stories: no network, no ingestion, no clock. */
 export function fakeCatalog(state: CatalogState, events: readonly EventView[] = []): EventCatalog {
-  const count = (status: EventStatus) => events.filter((event) => event.status === status).length;
-  const summary: StatusSummary = {
-    total: events.length,
-    upcoming: count('upcoming'),
-    live: count('live'),
-    past: count('past'),
-    cancelled: count('cancelled'),
-  };
   const options = (values: readonly string[]) =>
     [...new Set(values)].sort().map((value) => ({ value, count: values.filter((each) => each === value).length }));
-  const facets: QueryFacets = {
-    countries: options(events.map((event) => event.country)),
-    cities: options(events.map((event) => event.city)),
-    zones: options(events.map((event) => event.zone)),
-    types: options(events.map((event) => event.type)),
-  };
   const cities = (): readonly CityCatalogEntry[] => {
     const entries = new Map<string, { selection: CitySelection; eventCount: number }>();
     const names = new Map<string, number>();
@@ -56,46 +38,74 @@ export function fakeCatalog(state: CatalogState, events: readonly EventView[] = 
     refresh() {},
     getState: () => state,
     subscribe: () => () => {},
-    async query({
-      statuses = DEFAULT_EVENT_STATUSES,
-      search = '',
-      country,
-      city,
-      zones,
-      types,
-      spotsLeftOnly,
-      sort = 'soonest',
-    }: Selection = {}) {
-      const citySelection = typeof city === 'object' ? city : undefined;
+    async query({ search = '', city, types }) {
       const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
       const indexes = [...events.keys()]
         .filter((index) => {
           const event = events[index]!;
-          const names = `${event.type} ${event.zone} ${event.city} ${event.country}`.toLowerCase();
+          const names = `${event.type} ${event.zone}`.toLowerCase();
           return (
-            statuses.includes(event.status) &&
+            DEFAULT_EVENT_STATUSES.includes(event.status) &&
             words.every((word) => names.includes(word)) &&
-            (!country || event.country === country) &&
-            (!citySelection || (event.city === citySelection.city && event.country === citySelection.country)) &&
-            (typeof city !== 'string' || event.city === city) &&
-            (!zones?.length || zones.includes(event.zone)) &&
-            (!types?.length || types.includes(event.type)) &&
-            (!spotsLeftOnly || event.spotsLeft !== 0)
+            event.city === city.city && event.country === city.country &&
+            (!types?.length || types.includes(event.type))
           );
         })
         .sort((left, right) => {
           const a = events[left]!;
           const b = events[right]!;
-          if (sort === 'spots-left') return (b.spotsLeft ?? -1) - (a.spotsLeft ?? -1) || a.startTime - b.startTime;
-          if (sort === 'popular') return (b.booked ?? -1) / b.capacity - (a.booked ?? -1) / a.capacity || a.startTime - b.startTime;
           return a.startTime - b.startTime;
         });
+      const now = Date.now();
+      const happeningSoon = indexes.filter((index) => {
+        const event = events[index]!;
+        return event.status === 'upcoming' && event.startTime >= now && event.startTime < now + 72 * 60 * 60_000;
+      });
+      const today = new Date(now);
+      today.setHours(0, 0, 0, 0);
+      const startOfWeek = (date: Date) => {
+        const day = date.getDay() || 7;
+        const start = new Date(date);
+        start.setDate(start.getDate() - day + 1);
+        start.setHours(0, 0, 0, 0);
+        return start;
+      };
+      const currentWeek = startOfWeek(today).getTime();
+      const week = 7 * 24 * 60 * 60_000;
+      const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long' });
+      const groups = new Map<string, number[]>();
+      for (const index of indexes) {
+        const event = events[index]!;
+        const eventDay = new Date(event.startTime);
+        eventDay.setHours(0, 0, 0, 0);
+        const weeksAway = Math.floor((startOfWeek(eventDay).getTime() - currentWeek) / week);
+        const title =
+          eventDay.getTime() === today.getTime()
+            ? 'Today'
+            : weeksAway === 0
+              ? 'This week'
+              : weeksAway === 1
+                ? 'Next week'
+                : weeksAway === 2
+                  ? 'In 2 weeks'
+                  : monthFormat.format(event.startTime);
+        groups.set(title, [...(groups.get(title) ?? []), index]);
+      }
       return {
         indexes: Int32Array.from(indexes),
-        happeningSoon: new Int32Array(0),
-        groups: [],
-        summary,
-        facets,
+        happeningSoon: Int32Array.from(happeningSoon),
+        groups: [...groups].map(([title, groupIndexes]) => ({ title, indexes: Int32Array.from(groupIndexes) })),
+        facets: {
+          types: options(
+            events
+              .filter(
+                (event) =>
+                  (event.status === 'upcoming' || event.status === 'live') &&
+                  event.city === city.city && event.country === city.country,
+              )
+              .map((event) => event.type),
+          ),
+        },
       };
     },
     event(index) {

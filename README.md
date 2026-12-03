@@ -49,7 +49,7 @@ It fails on any screenshot diff or performance regression. The individual automa
 
 ### Performance guard (ADR-0017)
 
-`pnpm bench` runs the real Event Catalog API under Node against the pinned 1,200-Event fixture and a deterministic synthetic 10,000-Event catalog. It reports p50 and p95 for ingestion and every search/filter/sort/Status Summary keystroke. The command is part of `pnpm check`.
+`pnpm bench` runs the real Event Catalog API under Node against the pinned 1,200-Event fixture and a deterministic synthetic 10,000-Event catalog. It reports p50 and p95 for ingestion and individual City-scoped discovery queries, including populated lists, Event Type and Zone searches, and empty results. The command is part of `pnpm check`.
 
 The guard normalizes p95 values against a fixed CPU calibration loop before comparing them with a committed baseline. That makes the failure boundary scale with the CI runner instead of asserting raw wall-clock timings. The limits retain a 3× margin over the recorded baseline to avoid noisy failures; they are a regression signal, not a substitute for device measurements.
 
@@ -74,8 +74,9 @@ browser tests and Deno tests (ADR-[0001](docs/adr/0001-platform-agnostic-core-wi
 The cache keeps the raw response and HTTP metadata, then rebuilds the shaped
 dataset on load (ADR-[0008](docs/adr/0008-cache-raw-body-renormalize-on-load.md)).
 
-- The default selection shows Upcoming and Live Events. Past and Cancelled
-  Events can be enabled with the status filter.
+- Discovery requires a Country-qualified City and shows its Upcoming and Live
+  Events. Event Type selections and search refine that City; direct Event
+  lookup and the City catalog do not require a Selection.
 - Status is derived from the device clock, Start Time and the assumed duration;
   only `cancelled` is honored from the server
   (ADR-[0005](docs/adr/0005-event-status-derived-from-time.md)).
@@ -86,8 +87,8 @@ dataset on load (ADR-[0008](docs/adr/0008-cache-raw-body-renormalize-on-load.md)
   Start Time or resolvable Location are dropped. Repairable zone/city names and
   empty types are reported as Data Quality Issues
   (ADR-[0006](docs/adr/0006-repair-then-drop-event-records.md)).
-- Search folds case and accents, tolerates the documented small typos, and
-  ANDs multi-word queries using a hand-written name index
+- Discovery search matches Event Type and Zone names, folds case and accents,
+  tolerates the documented small typos, and ANDs multi-word queries
   (ADR-[0019](docs/adr/0019-hand-written-name-matcher.md)).
 - Ingestion runs off the JavaScript thread using the Expo Go-compatible
   Worklets adapter. Queries remain on-thread over the shaped dataset but use
@@ -116,7 +117,7 @@ Behavior is tested at two seams
 
 1. The Event Catalog public API is tested with real payload fixtures and fake
    ports. This covers state transitions, cache/304 behavior, validators,
-   query results, Status Summary counts, repairs/drops, Event lookup and
+  City-scoped query results, repairs/drops, Event lookup and
    telemetry.
 2. Storybook stories cover loading, empty, error, stale offline cache, Full,
    Cancelled, unknown availability, unknown Event Type and unavailable Shared

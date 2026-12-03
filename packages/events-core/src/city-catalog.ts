@@ -1,3 +1,5 @@
+import countryNames from 'i18n-iso-countries/langs/en.json' with { type: 'json' };
+
 import type { ShapedDataset } from './shaped-dataset.ts';
 
 /** A City is selected by its Country-qualified identity, never its display name alone. */
@@ -16,19 +18,18 @@ export type CityCatalogEntry = {
   readonly showCountry: boolean;
 };
 
-const COUNTRY_FLAGS: Readonly<Record<string, string>> = {
-  Australia: '🇦🇺',
-  Brazil: '🇧🇷',
-  Canada: '🇨🇦',
-  France: '🇫🇷',
-  Poland: '🇵🇱',
-  Portugal: '🇵🇹',
-  Spain: '🇪🇸',
-  Switzerland: '🇨🇭',
-  Thailand: '🇹🇭',
-  'United Kingdom': '🇬🇧',
-  'United States': '🇺🇸',
-};
+const countryCodes = new Map<string, string | undefined>();
+for (const [code, names] of Object.entries(countryNames.countries)) {
+  for (const name of typeof names === 'string' ? [names] : names) {
+    const key = folded(name);
+    countryCodes.set(key, countryCodes.has(key) && countryCodes.get(key) !== code ? undefined : code);
+  }
+}
+
+function countryFlag(country: string): string {
+  const code = countryCodes.get(folded(country.trim()));
+  return code ? String.fromCodePoint(...Array.from(code, (letter) => 0x1f1e6 + letter.charCodeAt(0) - 65)) : '🏳️';
+}
 
 function nameAt(dataset: ShapedDataset, column: Int32Array, index: number): string {
   return dataset.strings[column[index] ?? -1] ?? '';
@@ -66,7 +67,7 @@ export function cityCatalog(dataset: ShapedDataset): readonly CityCatalogEntry[]
     .map(({ selection, eventCount }) => ({
       selection,
       eventCount,
-      flag: COUNTRY_FLAGS[selection.country] ?? '🏳️',
+      flag: countryFlag(selection.country),
       showCountry: (cityNames.get(selection.city) ?? 0) > 1,
     }))
     .sort(compare);
