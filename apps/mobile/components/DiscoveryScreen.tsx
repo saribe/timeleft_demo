@@ -5,8 +5,8 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { useCatalog, useCatalogState, useEventQuery } from '@/catalog/CatalogProvider';
-import { deviceCityPreference } from '@/catalog/city-preference-device';
 import type { CityPreferenceStore } from '@/catalog/city-preference';
+import { deviceCityPreference } from '@/catalog/city-preference-device';
 
 import { CatalogError } from './CatalogError';
 import { EventFilters, resetSelection } from './EventFilters';
@@ -19,7 +19,7 @@ import { groupEventIndexes } from './time-sections';
 type ReadyState = Extract<CatalogState, { status: 'ready' }>;
 type ListItem = { readonly kind: 'heading'; readonly title: string } | { readonly kind: 'event'; readonly index: number };
 
-function EventList({ indexes, state, showCity }: { indexes: readonly number[]; state: ReadyState; showCity: boolean }) {
+function EventList({ indexes, state }: { indexes: readonly number[]; state: ReadyState }) {
   const catalog = useCatalog();
   const router = useRouter();
   const items = useMemo(
@@ -43,10 +43,10 @@ function EventList({ indexes, state, showCity }: { indexes: readonly number[]; s
         </Text>
       ) : (
         <View className="px-screen-x pb-xs">
-          <EventRow index={item.index} showCity={showCity} onPress={openDetails} />
+          <EventRow index={item.index} onPress={openDetails} />
         </View>
       ),
-    [openDetails, showCity],
+    [openDetails],
   );
 
   // Only a pull shows the spinner; background revalidations stay quiet.
@@ -160,7 +160,7 @@ export function DiscoveryScreen({
           </Pressable>
         </View>
       ) : (
-        <EventList indexes={answer.indexes} state={state} showCity={!selection.city} />
+        <EventList indexes={answer.indexes} state={state} />
       )}
     </View>
   );

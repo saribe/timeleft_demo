@@ -52,8 +52,8 @@
     "test": "node --test \"eslint/**/*.test.js\" \"catalog/**/*.test.ts\" \"components/**/*.test.ts\"",
     "storybook:web": "storybook dev -p 6006",
     "build-storybook": "storybook build --quiet -o storybook-static",
-    "test:visual": "sh visual/run-in-docker.sh",
-    "test:visual:update": "sh visual/run-in-docker.sh --update-snapshots",
+    "test:visual": "sh visual/run-in-docker.sh --workers=6",
+    "test:visual:update": "sh visual/run-in-docker.sh --update-snapshots --workers=6",
     "test:visual:in-container": "pnpm build-storybook && playwright test"
   },
   "private": true

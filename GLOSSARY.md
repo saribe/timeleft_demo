@@ -29,6 +29,14 @@ A country that contains **Cities**.
 The full place of an **Event**: its **Zone**, that Zone's **City** and that City's **Country**.
 _Avoid_: Address, venue
 
+**City Selection**:
+The one **City** a member chooses for discovery, identified by its **Country** and City name.
+_Avoid_: Market selection, location filter
+
+**City Event Count**:
+The number of retained catalog **Events** in a **City**, regardless of their **Event Status**.
+_Avoid_: People count, attendee count
+
 ### Availability
 
 **Capacity**:
@@ -61,6 +69,10 @@ _Avoid_: Length, end time
 Where an **Event** stands right now: **Upcoming**, **Live**, **Past** or **Cancelled**.
 _Avoid_: State, phase
 
+**Happening Soon**:
+The set of **Upcoming** **Events** whose **Start Time** falls within the next 72 hours.
+_Avoid_: Featured events, imminent events
+
 **Upcoming**:
 An **Event** whose **Start Time** is still ahead.
 
@@ -87,7 +99,7 @@ A defect in a published **Event** record that was either repaired or caused the 
 _Avoid_: Bad data, corruption, validation error
 
 **Selection**:
-The **Location**, search text and filters a member currently has applied to the list of **Events**.
+The **City Selection**, search text and **Event Type** filters a member currently has applied to the list of **Events**.
 _Avoid_: Scope, query, view
 
 **Status Summary**:
